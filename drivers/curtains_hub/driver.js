@@ -18,7 +18,7 @@ class HubCurtainDriver extends HubDriver
 
 	async onPairListDevices({ oAuth2Client })
 	{
-		return this.getHUBDevices(oAuth2Client, ['Curtain', 'Curtain3'], false, true);
+		return this.getHUBDevices(oAuth2Client, ['Curtain', 'Curtain3', 'Curtain4'], false, true);
 	}
 
 }

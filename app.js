@@ -105,6 +105,7 @@ const BLE_MODEL_DRIVER_MAP = {
 	d: 'contact_ble',
 	c: 'curtains_ble',
 	'{': 'curtains_ble',
+	'|': 'curtains_ble',
 	4: 'meter_pro_ble',
 	5: 'meter_pro_co2_ble',
 	'?': 'plug_eu_ble',
@@ -117,6 +118,7 @@ const BLE_MODEL_DRIVER_MAP = {
 };
 const BLE_MODEL_ALIASES = {
 	'{': 'c',
+	'|': 'c',
 };
 // BLE device types the app recognises but can never support (no useful status/commands over BLE).
 const BLE_NOT_SUPPORTABLE_DEVICE_TYPES = ['WoRemote'];

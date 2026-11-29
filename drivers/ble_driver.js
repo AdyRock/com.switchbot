@@ -46,7 +46,13 @@ class BLEDriver extends Homey.Driver
 					try
 					{
 						const { model } = deviceData.serviceData;
-						const matchesType = (model === type) || ((type === 'c') && (model === '{'));
+						const matchesType = (model === type)
+							|| ((type === 'c') && ((model === '{') || (model === '|')))
+							|| ((type === 'c') && (
+								deviceData.serviceData.modelName === 'WoCurtain'
+								|| deviceData.serviceData.modelName === 'WoCurtain3'
+								|| deviceData.serviceData.modelName === 'WoCurtain4'
+							));
 						if (matchesType)
 						{
 							if (deviceData.address)
@@ -303,7 +309,7 @@ class BLEDriver extends Homey.Driver
 		{ // WoSensorTH
 			sd = this._parseServiceDataForWoSensorTH(buf);
 		}
-		else if ((model === 'c') || (model === '{'))
+		else if ((model === 'c') || (model === '{') || (model === '|'))
 		{ // WoCurtain
 			sd = this._parseServiceDataForWoCurtain(buf);
 		}
@@ -488,15 +494,25 @@ class BLEDriver extends Homey.Driver
 		const byte2 = buf.readUInt8(2);
 		const byte3 = buf.readUInt8(3);
 		const byte4 = buf.readUInt8(4);
+		const firstByte = buf.readUInt8(0);
 
 		const calibration = byte1 & 0b01000000; // Whether the calibration is completed
 		const battery = (byte2 & 0b01111111); // %
 		const currPosition = (byte3 & 0b01111111); // current position %
 		const lightLevel = (byte4 >> 4) & 0b00001111; // light sensor level (1-10)
+		let modelName = 'WoCurtain';
+		if (firstByte === 0x7b)
+		{
+			modelName = 'WoCurtain3';
+		}
+		else if (firstByte === 0x7c)
+		{
+			modelName = 'WoCurtain4';
+		}
 
 		const data = {
 			model: 'c',
-			modelName: buf.readUInt8(0) === 0x7b ? 'WoCurtain3' : 'WoCurtain',
+			modelName,
 			calibration: !!calibration,
 			battery,
 			position: currPosition,

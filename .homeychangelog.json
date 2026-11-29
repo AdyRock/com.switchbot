@@ -1611,5 +1611,8 @@
 	},
 	"2.0.105": {
 		"en": "Added support for the AI Art Frame 2 (HUB)."
+	},
+	"2.0.106": {
+		"en": "Added Curtain 4 hub discovery and experimental BLE support. Curtain 4 BLE compatibility has not yet been verified."
 	}
 }
