@@ -7,6 +7,10 @@ body {
 	height: 100%;
 }
 
+body.esp32-view {
+	overflow-y: auto;
+}
+
 .fog_div {
 	display: none;
 	position: fixed;
@@ -28,6 +32,7 @@ body {
 
 .mode-switch {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 24px;
 	align-items: center;
 	margin: 4px 0 12px;
@@ -51,6 +56,62 @@ body {
 
 .tablinks-mode-hidden {
 	display: none !important;
+}
+
+.esp32-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.esp32-hub {
+	border: 1px solid rgba(0,0,0,0.12);
+	border-radius: 6px;
+	padding: 12px;
+	margin: 12px 0;
+}
+
+.esp32-hub h3, .esp32-hub h4 {
+	margin: 8px 0;
+}
+
+.esp32-hub-table {
+	overflow-x: auto;
+}
+
+.esp32-hub table {
+	border-collapse: collapse;
+	width: 100%;
+}
+
+.esp32-hub th, .esp32-hub td {
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid rgba(0,0,0,0.08);
+	padding: 6px;
+}
+
+.esp32-hub .esp32-device-row td {
+	border-bottom: 0;
+}
+
+.esp32-hub .esp32-device-data-row td {
+	padding-top: 0;
+}
+
+.esp32-device-data-row summary {
+	cursor: pointer;
+}
+
+.esp32-hub pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 4px 0;
+}
+
+.esp32-error {
+	color: #a32626;
 }
 
 #statistics {

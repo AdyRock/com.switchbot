@@ -24,6 +24,7 @@
 	<div class="mode-switch">
 		<label for="modeHub"><input type="radio" name="deviceMode" id="modeHub" value="hub" checked title="settings.modeHub" aria-label="settings.modeHub" /> <span data-i18n="settings.modeHub"></span></label>
 		<label for="modeBLE"><input type="radio" name="deviceMode" id="modeBLE" value="ble" title="settings.modeBLE" aria-label="settings.modeBLE" /> <span data-i18n="settings.modeBLE"></span></label>
+		<label for="modeESP32"><input type="radio" name="deviceMode" id="modeESP32" value="esp32" title="ESP32" aria-label="ESP32" /> <span>ESP32</span></label>
 	</div>
 
 	<!-- Tab links -->
@@ -33,10 +34,11 @@
 		<button class="tablinks" onclick="setPage(event, 'detected')" id="defaultOpen" data-mode="hub" data-i18n="settings.tabDetected" title="settings.tabDetected"></button>
 		<button class="tablinks" onclick="setPage(event, 'bleDevices')" id="bleDevicesTab" data-mode="ble" data-i18n="settings.tabBLEDevices" title="settings.tabBLEDevices"></button>
 		<button class="tablinks" onclick="setPage(event, 'bleSettings')" id="bleSettingsTab" data-mode="ble" data-i18n="settings.tabBLESettings" title="settings.tabBLESettings"></button>
+		<button class="tablinks" onclick="setPage(event, 'esp32Hubs')" id="esp32HubsTab" data-mode="esp32">ESP32</button>
 		<button class="tablinks" onclick="setPage(event, 'log')" id="logTab" data-mode="both" data-i18n="settings.tabLog" title="settings.tabLog"></button>
 		<button class="tablinks" onclick="setPage(event, 'status')" id="deviceStatusTab" data-mode="hub" data-i18n="settings.tabGetStatus" title="settings.tabGetStatus"></button>
 		<button class="tablinks" onclick="setPage(event, 'oldSettings')" id="oldSettingsTab" data-mode="hub" data-i18n="settings.tabOldSettings" title="settings.tabOldSettings"></button>
-		<button class="tablinks" onclick="setPage(event, 'driverSupport')" id="driverSupportTab" data-mode="both" data-i18n="settings.tabDriverSupport" title="settings.tabDriverSupport"></button>
+		<button class="tablinks" onclick="setPage(event, 'driverSupport')" id="driverSupportTab" data-mode="hub ble" data-i18n="settings.tabDriverSupport" title="settings.tabDriverSupport"></button>
 		<button class="tablinks sim-log-tab-hidden" onclick="setPage(event, 'simulator')" id="simLogTab" data-mode="both" data-i18n="settings.tabSimulationData" title="settings.tabSimulationData"></button>
 	</div>
 
@@ -61,6 +63,15 @@
 				<button id="saveAppSettings" class="homey-button-small" data-i18n="settings.save" title="settings.save"></button>
 			</p>
 		</fieldset>
+	</div>
+
+	<!-- ESP32 HUBS PAGE -->
+	<div id="esp32Hubs" class="tabcontent">
+		<div class="esp32-actions">
+			<p id="esp32Description" data-i18n="settings.esp32Description"></p>
+			<button id="refreshESP32Hubs" class="homey-button-small" type="button" data-i18n="settings.esp32Refresh"></button>
+		</div>
+		<div id="esp32HubsView" class="esp32-hubs-view" aria-live="polite"></div>
 	</div>
 
 	<!-- STATISTICS PAGE -->
@@ -400,6 +411,9 @@
 		var globalAuthLegacyElement = document.getElementById('globalAuthLegacy');
 		var modeHubElement = document.getElementById('modeHub');
 		var modeBLEElement = document.getElementById('modeBLE');
+		var modeESP32Element = document.getElementById('modeESP32');
+		var esp32HubsViewElement = document.getElementById('esp32HubsView');
+		var refreshESP32HubsElement = document.getElementById('refreshESP32Hubs');
 		var driverSupportSummaryElement = document.getElementById('driverSupportSummary');
 		var driverSupportViewElement = document.getElementById('driverSupportView');
 		var homeyInstance = null;
@@ -423,6 +437,134 @@
 				.replace(/>/g, '&gt;')
 				.replace(/"/g, '&quot;')
 				.replace(/'/g, '&#39;');
+		}
+
+		var esp32RefreshTimer = null;
+		var esp32RequestId = 0;
+		var esp32Refreshing = false;
+
+		function isValidESP32Address(address)
+		{
+			return typeof address === 'string'
+				&& /^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(address)
+				&& address.split('.').every((part) => Number(part) <= 255);
+		}
+
+		function openESP32HubLink(event)
+		{
+			const link = event.target.closest('a.esp32-hub-link');
+			if (link && homeyInstance && typeof homeyInstance.openURL === 'function')
+			{
+				event.preventDefault();
+				homeyInstance.openURL(link.href);
+			}
+		}
+
+		function formatESP32Uptime(uptimeMs)
+		{
+			if (!Number.isFinite(uptimeMs) || uptimeMs < 0)
+			{
+				return translateSetting('settings.esp32InvalidUptime', 'Invalid uptime');
+			}
+			const totalMinutes = Math.floor(uptimeMs / 60000);
+			const days = Math.floor(totalMinutes / 1440);
+			const hours = Math.floor(totalMinutes / 60) % 24;
+			const minutes = totalMinutes % 60;
+			return `${days}:${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+		}
+
+		function renderESP32Hubs(result)
+		{
+			const t = (key, fallback) => escapeHtml(translateSetting(key, fallback));
+			if (!result || !Array.isArray(result.hubs))
+			{
+				esp32HubsViewElement.textContent = translateSetting('settings.esp32FetchFailed', 'Could not load ESP32 hubs');
+				return;
+			}
+			const expandedHubs = new Set(Array.from(esp32HubsViewElement.querySelectorAll('details[data-hub]'))
+				.filter((details) => details.open).map((details) => details.getAttribute('data-hub')));
+			const expandedDevices = new Set(Array.from(esp32HubsViewElement.querySelectorAll('details[data-device-key]'))
+				.filter((details) => details.open).map((details) => details.getAttribute('data-device-key')));
+			let html = result.enabled ? '' : `<p class="esp32-error">${t('settings.esp32Unavailable', 'ESP32 discovery is unavailable. A local network connection is required.')}</p>`;
+			if (result.hubs.length === 0 && result.enabled)
+			{
+				html += `<p>${t('settings.esp32Empty', 'No ESP32 hubs discovered yet.')}</p>`;
+			}
+			result.hubs.forEach((hub) => {
+				const lastSeen = Number.isFinite(hub.lastSeen) ? new Date(hub.lastSeen).toLocaleString() : translateSetting('settings.never', 'Never');
+				const address = isValidESP32Address(hub.address)
+					? `<a class="esp32-hub-link" href="http://${escapeHtml(hub.address)}/" target="_blank" rel="noopener noreferrer" title="${t('settings.esp32OpenWebPage', 'Open ESP32 web page')}">${escapeHtml(hub.address)}</a>`
+					: `${escapeHtml(hub.address)} (${t('settings.esp32InvalidAddress', 'Invalid IP address')})`;
+				html += `<section class="esp32-hub"><h3>ESP32: ${escapeHtml(hub.mac)}</h3>`;
+				html += `<p>${t('settings.esp32Address', 'IP address')}: ${address}<br>`;
+				html += `${t('settings.lastSeen', 'Last Seen')}: ${escapeHtml(lastSeen)} (${hub.available ? t('settings.esp32Recent', 'Recently announced') : t('settings.esp32Stale', 'No recent announcement')})</p>`;
+				html += `<h4>${t('settings.esp32Statistics', 'Hub statistics')}</h4>`;
+				if (hub.statsError)
+				{
+					html += `<p class="esp32-error">${t('settings.esp32StatisticsFailed', 'Could not load hub statistics')}: ${escapeHtml(hub.statsError)}</p>`;
+				}
+				else if (hub.stats)
+				{
+					const fields = [
+						['uptimeMs', 'settings.esp32Uptime', 'Uptime (days:hrs:min)'],
+						['freeHeap', 'settings.esp32Heap', 'Free heap (bytes)'],
+						['cpuUsage', 'settings.esp32CPU', 'CPU usage (%)'],
+						['bleScanning', 'settings.esp32Scanning', 'BLE scanning'],
+						['advertsSeenPerMinute', 'settings.esp32Adverts', 'Advertisements per minute'],
+						['updatesPerMinute', 'settings.esp32Updates', 'Updates per minute'],
+						['registeredDevices', 'settings.esp32Registered', 'Registered devices'],
+					];
+					html += '<p>' + fields.filter(([key]) => hub.stats[key] !== undefined)
+						.map(([key, label, fallback]) => `${t(label, fallback)}: ${escapeHtml(key === 'uptimeMs' ? formatESP32Uptime(hub.stats[key]) : hub.stats[key])}`).join('<br>') + '</p>';
+					html += `<details data-hub="${escapeHtml(hub.mac)}"${expandedHubs.has(hub.mac) ? ' open' : ''}><summary>${t('settings.allData', 'All data')}</summary><pre>${escapeHtml(JSON.stringify(hub.stats, null, 2))}</pre></details>`;
+				}
+				html += `<h4>${t('settings.detectedDevices', 'Detected devices')}</h4>`;
+				if (hub.devicesError)
+				{
+					html += `<p class="esp32-error">${t('settings.esp32DevicesFailed', 'Could not load hub devices')}: ${escapeHtml(hub.devicesError)}</p>`;
+				}
+				else if (Array.isArray(hub.devices) && hub.devices.length)
+				{
+					html += `<div class="esp32-hub-table"><table><thead><tr><th>${t('settings.bleDeviceModel', 'Model')}</th><th>${t('settings.mac', 'MAC')}</th><th>${t('settings.rssiDbm', 'RSSI (dBm)')}</th></tr></thead><tbody>`;
+					hub.devices.forEach((device) => {
+						const model = device.serviceData && (device.serviceData.modelName || device.serviceData.model);
+						const deviceKey = JSON.stringify([hub.mac, device.address]);
+						html += `<tr class="esp32-device-row"><td>${escapeHtml(model || '')}</td><td>${escapeHtml(device.address)}</td><td>${escapeHtml(device.rssi)}</td></tr>`;
+						html += `<tr class="esp32-device-data-row"><td colspan="3"><details data-device-key="${escapeHtml(deviceKey)}"${expandedDevices.has(deviceKey) ? ' open' : ''}><summary>${t('settings.esp32Data', 'Reported data')}</summary><pre>${escapeHtml(JSON.stringify(device, null, 2))}</pre></details></td></tr>`;
+					});
+					html += '</tbody></table></div>';
+				}
+				else
+				{
+					html += `<p>${t('settings.esp32NoDevices', 'No devices reported by this hub.')}</p>`;
+				}
+				html += '</section>';
+			});
+			esp32HubsViewElement.innerHTML = html;
+		}
+
+		function refreshESP32Hubs()
+		{
+			if (esp32Refreshing || currentTabPage !== 'esp32Hubs') return;
+			esp32Refreshing = true;
+			refreshESP32HubsElement.disabled = true;
+			const requestId = ++esp32RequestId;
+			if (!esp32HubsViewElement.innerHTML)
+			{
+				esp32HubsViewElement.textContent = translateSetting('settings.esp32Loading', 'Loading ESP32 hubs...');
+			}
+			homeyInstance.api('GET', '/getESP32Hubs/', {}, function (err, result)
+			{
+				if (requestId !== esp32RequestId) return;
+				esp32Refreshing = false;
+				refreshESP32HubsElement.disabled = false;
+				if (err)
+				{
+					esp32HubsViewElement.textContent = `${translateSetting('settings.esp32FetchFailed', 'Could not load ESP32 hubs')}: ${err.message || err}`;
+					return;
+				}
+				renderESP32Hubs(result);
+			});
 		}
 
 		function renderDriverSupportError(message)
@@ -649,7 +791,7 @@
 		}
 
 		// Last known auth state, used to render the banner synchronously before the async check completes
-		var authWarningTabsExcluded = ['appSettings', 'log', 'statistics', 'bleDevices'];
+		var authWarningTabsExcluded = ['appSettings', 'log', 'statistics', 'bleDevices', 'esp32Hubs'];
 		var cachedHasOAuthSession = false;
 		var cachedHasLegacyAuth = false;
 		var authCacheReady = false;
@@ -664,7 +806,7 @@
 			// Driver Support is only cloud-dependent while in HUB mode
 			const isBLEDriverSupport = tabPage === 'driverSupport' && modeBLEElement && modeBLEElement.checked;
 			const shouldShowWarning = authCacheReady && !cachedHasOAuthSession && !cachedHasLegacyAuth
-				&& !authWarningTabsExcluded.includes(tabPage) && !isBLEDriverSupport;
+				&& !authWarningTabsExcluded.includes(tabPage) && !isBLEDriverSupport && !modeESP32Element.checked;
 			globalAuthWarningElement.style.display = shouldShowWarning ? 'block' : 'none';
 		}
 
@@ -675,7 +817,7 @@
 			let activeTabIsVisible = false;
 			tabButtons.forEach((tabButton) => {
 				const tabMode = tabButton.getAttribute('data-mode');
-				const isVisible = tabMode === 'both' || tabMode === mode;
+				const isVisible = tabMode === 'both' || tabMode.split(' ').includes(mode);
 				tabButton.classList.toggle('tablinks-mode-hidden', !isVisible);
 				if (isVisible && tabButton.classList.contains('active'))
 				{
@@ -1852,6 +1994,8 @@
 
 			// Ensure placeholder accessibility labels are localized at runtime.
 			localizeA11yPlaceholders();
+			document.getElementById('esp32Description').textContent = translateSetting('settings.esp32Description', 'Data reported by each discovered ESP32 BLE hub. Refreshes every 30 seconds while this page is open.');
+			refreshESP32HubsElement.textContent = translateSetting('settings.esp32Refresh', 'Refresh now');
 
 			// Check OAuth status
 			checkOAuthStatus(Homey);
@@ -1890,11 +2034,23 @@
 				}
 			});
 
+			modeESP32Element.addEventListener('change', function ()
+			{
+				if (modeESP32Element.checked)
+				{
+					Homey.set('deviceMode', 'esp32');
+					applyDeviceModeVisibility('esp32');
+					if (currentTabPage !== 'esp32Hubs') document.getElementById('esp32HubsTab').click();
+				}
+			});
+			refreshESP32HubsElement.addEventListener('click', refreshESP32Hubs);
+			esp32HubsViewElement.addEventListener('click', openESP32HubLink);
+
 			Homey.get('deviceMode', function (err, deviceMode)
 			{
-				const mode = (!err && deviceMode === 'ble') ? 'ble' : 'hub';
-				(mode === 'ble' ? modeBLEElement : modeHubElement).checked = true;
-				document.getElementById(mode === 'ble' ? 'bleDevicesTab' : 'defaultOpen').click();
+				const mode = (!err && ['ble', 'esp32'].includes(deviceMode)) ? deviceMode : 'hub';
+				(mode === 'ble' ? modeBLEElement : mode === 'esp32' ? modeESP32Element : modeHubElement).checked = true;
+				document.getElementById(mode === 'ble' ? 'bleDevicesTab' : mode === 'esp32' ? 'esp32HubsTab' : 'defaultOpen').click();
 				applyDeviceModeVisibility(mode);
 			});
 			refreshBLEStatistics();
@@ -2397,7 +2553,16 @@
 		{
 			var i, tabcontent, tablinks;
 
+			if (esp32RefreshTimer)
+			{
+				clearInterval(esp32RefreshTimer);
+				esp32RefreshTimer = null;
+			}
+			esp32RequestId++;
+			esp32Refreshing = false;
+			refreshESP32HubsElement.disabled = false;
 			currentTabPage = tabPage;
+			document.body.classList.toggle('esp32-view', tabPage === 'esp32Hubs');
 
 			// Decide the banner's visibility from the cached auth state before the tab is drawn, so it never flashes
 			applyGlobalAuthWarningVisibility(tabPage);
@@ -2420,7 +2585,12 @@
 			document.getElementById(tabPage).style.display = "block";
 			evt.currentTarget.className += " active";
 
-			if (tabPage == 'log')
+			if (tabPage == 'esp32Hubs')
+			{
+				refreshESP32Hubs();
+				esp32RefreshTimer = setInterval(refreshESP32Hubs, 30000);
+			}
+			else if (tabPage == 'log')
 			{
 				loadLogSettings();
 

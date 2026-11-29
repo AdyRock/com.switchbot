@@ -554,6 +554,10 @@
       "method": "get",
       "path": "/getBLEStatistics/"
     },
+    "getESP32Hubs": {
+      "method": "get",
+      "path": "/getESP32Hubs/"
+    },
     "clearBLEStatistics": {
       "method": "post",
       "path": "/clearBLEStatistics/"

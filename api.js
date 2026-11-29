@@ -30,6 +30,14 @@ module.exports = {
 	{
 		return homey.app.getBLEStatistics();
 	},
+	async getESP32Hubs({ homey, query })
+	{
+		if (!homey.app.BLEHub)
+		{
+			return { enabled: false, hubs: [] };
+		}
+		return { enabled: homey.app.BLEHub.enableBLEHub, hubs: await homey.app.BLEHub.getSettingsSnapshot() };
+	},
 	async clearBLEStatistics({ homey, query })
 	{
 		homey.app.clearBLEStatistics(true);
