@@ -2,9 +2,9 @@
 
 'use strict';
 
-const HubDevice = require('../hub_device');
+const CameraEventHubDevice = require('../../lib/camera_event_hub_device');
 
-class VideoDoorBellDevice extends HubDevice
+class VideoDoorBellDevice extends CameraEventHubDevice
 {
 
 	/**
@@ -26,6 +26,7 @@ class VideoDoorBellDevice extends HubDevice
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
 		this.video = null;
+		this.eventImage = null;
 		this.registerVideoStream().catch(this.error);
 
 		this.log('VideoDoorBellDevice has been initialising');
@@ -157,9 +158,11 @@ class VideoDoorBellDevice extends HubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				if (message.context.detectionState)
+				const { detectionState, humanEvent } = message.context;
+				if (detectionState || (humanEvent && humanEvent.detectionType === 'motion'))
 				{
-					this.setCapabilityValue('alarm_motion', message.context.detectionState === 'DETECTED').catch(this.error);
+					const motionDetected = detectionState ? detectionState === 'DETECTED' : true;
+					this.setCapabilityValue('alarm_motion', motionDetected).catch(this.error);
 					if (this.motionTimer)
 					{
 						this.homey.clearTimeout(this.motionTimer);
@@ -184,6 +187,10 @@ class VideoDoorBellDevice extends HubDevice
 				}
 
 				this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
+				if (humanEvent && typeof humanEvent.img === 'string')
+				{
+					await this.updateEventImage(humanEvent.img);
+				}
 			}
 		}
 		catch (err)

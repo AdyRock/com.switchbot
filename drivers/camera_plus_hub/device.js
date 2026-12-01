@@ -2,9 +2,9 @@
 
 'use strict';
 
-const HubDevice = require('../hub_device');
+const CameraEventHubDevice = require('../../lib/camera_event_hub_device');
 
-class CameraHubDevice extends HubDevice
+class CameraHubDevice extends CameraEventHubDevice
 {
 
 	/**
@@ -106,31 +106,6 @@ class CameraHubDevice extends HubDevice
 		catch (err)
 		{
 			this.homey.app.updateLog(`registerVideoStream error: ${err.message}`, 0, 'hub');
-		}
-	}
-
-	async processWebhookMessage(message)
-	{
-		try
-		{
-			const dd = this.getData();
-			if (dd.id === message.context.deviceMac)
-			{
-				// message is for this device
-				this.setCapabilityValue('alarm_motion', message.context.detectionState === 'DETECTED').catch(this.error);
-				if (this.motionTimer)
-				{
-					this.homey.clearTimeout(this.motionTimer);
-				}
-				this.motionTimer = this.homey.setTimeout(() =>
-				{
-					this.setCapabilityValue('alarm_motion', false).catch(this.error);
-				}, this.getSetting('duration') * 1000);
-			}
-		}
-		catch (err)
-		{
-			this.homey.app.updateLog(`processWebhookMessage error ${err.message}`, 0, 'hub');
 		}
 	}
 
