@@ -12740,6 +12740,12 @@
         "ko": "온도 및 습도 (HUB)"
       },
       "class": "sensor",
+      "energy": {
+        "batteries": [
+          "AAA",
+          "AAA"
+        ]
+      },
       "capabilities": [
         "measure_temperature",
         "measure_humidity",
