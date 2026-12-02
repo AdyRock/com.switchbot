@@ -65,9 +65,10 @@ class MeterProHubDevice extends HubDevice
 				this.setCapabilityValue('measure_temperature', data.temperature).catch(this.error);
 				this.setCapabilityValue('measure_humidity', data.humidity).catch(this.error);
 
-				if (data.battery)
+				const battery = this.normalizeBatteryPercentage(data.battery);
+				if (battery !== null)
 				{
-					this.setCapabilityValue('measure_battery', data.battery).catch(this.error);
+					this.setCapabilityValue('measure_battery', battery).catch(this.error);
 				}
 			}
 			this.unsetWarning().catch(this.error);
@@ -94,17 +95,13 @@ class MeterProHubDevice extends HubDevice
 					temperature = ((temperature - 32) * 5) / 9;
 				}
 
-				if ((message.context.scale && message.context.scale !== 'CELSIUS'))
-				{
-					// Convert F to C
-					temperature = ((temperature - 32) * 5) / 9;
-				}
 				this.setCapabilityValue('measure_temperature', temperature).catch(this.error);
 				this.setCapabilityValue('measure_humidity', message.context.humidity).catch(this.error);
 
-				if (message.context.battery)
+				const battery = this.normalizeBatteryPercentage(message.context.battery);
+				if (battery !== null)
 				{
-					this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
+					this.setCapabilityValue('measure_battery', battery).catch(this.error);
 				}
 			}
 		}

@@ -1617,5 +1617,8 @@
 	},
 	"2.0.107": {
 		"en": "Fixed Video Doorbell and camera motion webhook handling and added event snapshots. Improved advanced lock status recovery after temporary server errors."
+	},
+	"2.0.108": {
+		"en": "Added the Quiet Drift motor mode for Curtains (BLE and HUB). Improved the Radiator Thermostat with target temperature and mode updates, polling, and better temperature scale handling. Relay Switch 2PM on/off Flow triggers now only fire when the state actually changes. Fixed a double Fahrenheit conversion on the Meter Pro (HUB) and ignored invalid battery values on meter devices."
 	}
 }

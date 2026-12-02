@@ -150,6 +150,22 @@ class HubDevice extends OAuth2Device
 		}
 	}
 
+	normalizeBatteryPercentage(value)
+	{
+		if ((value === undefined) || (value === null) || (value === ''))
+		{
+			return null;
+		}
+
+		const percentage = Number(value);
+		if (!Number.isFinite(percentage) || (percentage < 0) || (percentage > 100))
+		{
+			return null;
+		}
+
+		return Math.round(percentage);
+	}
+
 	async setRateLimitWarning()
 	{
 		this.rateLimitWarningActive = true;

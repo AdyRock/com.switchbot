@@ -79,7 +79,8 @@ class TemperatureHubDevice extends HubDevice
 					this.setCapabilityValue('measure_luminance', data.lightLevel * 5).catch(this.error);
 				}
 
-				if (data.battery)
+				const battery = this.normalizeBatteryPercentage(data.battery);
+				if (battery !== null)
 				{
 					if (!this.hasCapability('measure_battery'))
 					{
@@ -93,7 +94,7 @@ class TemperatureHubDevice extends HubDevice
 						}
 					}
 
-					this.setCapabilityValue('measure_battery', data.battery).catch(this.error);
+					this.setCapabilityValue('measure_battery', battery).catch(this.error);
 				}
 			}
 			this.unsetWarning().catch(this.error);
@@ -128,7 +129,8 @@ class TemperatureHubDevice extends HubDevice
 					this.setCapabilityValue('measure_luminance', message.context.lightLevel * 5).catch(this.error);
 				}
 
-				if (message.context.battery)
+				const battery = this.normalizeBatteryPercentage(message.context.battery);
+				if (battery !== null)
 				{
 					if (!this.hasCapability('measure_battery'))
 					{
@@ -142,7 +144,7 @@ class TemperatureHubDevice extends HubDevice
 						}
 					}
 
-					this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
+					this.setCapabilityValue('measure_battery', battery).catch(this.error);
 				}
 			}
 		}

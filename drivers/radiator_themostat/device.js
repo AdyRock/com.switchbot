@@ -54,6 +54,62 @@ class RadiatorThermostatHubDevice extends HubDevice
 		return this._operateDevice('setMode', valueNum);
 	}
 
+	async pollHubDeviceValues()
+	{
+		await this.getHubDeviceValues();
+		return true;
+	}
+
+	setThermostatValues(data)
+	{
+		if (!data)
+		{
+			return;
+		}
+
+		const temperature = this.normalizeTemperature(data.temperature, data.scale);
+		if (temperature !== null)
+		{
+			this.setCapabilityValue('measure_temperature', temperature).catch(this.error);
+		}
+
+		const targetTemperature = this.normalizeTemperature(
+			data.targetTemperature ?? data.targetTemperatureC ?? data.targetTemp,
+			data.scale,
+		);
+		if (targetTemperature !== null)
+		{
+			this.setCapabilityValue('target_temperature', targetTemperature).catch(this.error);
+		}
+
+		const mode = data.radiatorThermostatMode ?? data.mode ?? data.thermostatMode;
+		if ((mode !== undefined) && (mode !== null))
+		{
+			this.setCapabilityValue('radiator_thermostat_mode', String(mode)).catch(this.error);
+		}
+
+		const battery = this.normalizeBatteryPercentage(data.battery);
+		if (battery !== null)
+		{
+			this.setCapabilityValue('measure_battery', battery).catch(this.error);
+		}
+	}
+
+	normalizeTemperature(value, scale)
+	{
+		if ((value === undefined) || (value === null) || (value === ''))
+		{
+			return null;
+		}
+
+		let temperature = Number(value);
+		if (Number.isFinite(temperature) && scale && scale !== 'CELSIUS')
+		{
+			temperature = ((temperature - 32) * 5) / 9;
+		}
+		return Number.isFinite(temperature) ? temperature : null;
+	}
+
 	async getHubDeviceValues()
 	{
 		try
@@ -63,13 +119,7 @@ class RadiatorThermostatHubDevice extends HubDevice
 			{
 				this.setAvailable();
 				this.homey.app.updateLog(`Thermostat Hub got: ${this.homey.app.varToString(data)}`, 3, 'hub');
-
-				this.setCapabilityValue('measure_temperature', data.temperature).catch(this.error);
-
-				if (data.battery)
-				{
-					this.setCapabilityValue('measure_battery', data.battery).catch(this.error);
-				}
+				this.setThermostatValues(data);
 			}
 			this.unsetWarning().catch(this.error);
 		}
@@ -77,6 +127,7 @@ class RadiatorThermostatHubDevice extends HubDevice
 		{
 			this.homey.app.updateLog(`Thermostat getHubDeviceValues: ${this.homey.app.varToString(err.message)}`, 0, 'hub');
 			this.setWarning(err.message).catch(this.error);
+			this.setUnavailable(err.message).catch(this.error);
 		}
 	}
 
@@ -88,34 +139,8 @@ class RadiatorThermostatHubDevice extends HubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				if (message.context.temperature)
-				{
-					let { temperature } = message.context;
-					if (message.context.scale && message.context.scale !== 'CELSIUS')
-					{
-						// Convert F to C
-						temperature = ((temperature - 32) * 5) / 9;
-					}
-
-					this.setCapabilityValue('measure_temperature', temperature).catch(this.error);
-				}
-
-				if (message.context.battery)
-				{
-					if (!this.hasCapability('measure_battery'))
-					{
-						try
-						{
-							await this.addCapability('measure_battery');
-						}
-						catch (err)
-						{
-							this.homey.app.updateLog(this.homey.app.varToString(err), 'hub');
-						}
-					}
-
-					this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
-				}
+				this.setAvailable();
+				this.setThermostatValues(message.context);
 			}
 		}
 		catch (err)

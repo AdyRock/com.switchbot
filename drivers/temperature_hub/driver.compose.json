@@ -18,7 +18,8 @@
   "capabilities": [
     "measure_temperature",
     "measure_humidity",
-    "measure_luminance"
+    "measure_luminance",
+    "measure_battery"
   ],
   "$extends": [
     "hubDriver"

@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "com.switchbot",
-  "version": "2.0.107",
+  "version": "2.0.108",
   "compatibility": ">=12.2.0",
   "platforms": [
     "local",
@@ -8344,6 +8344,23 @@
               }
             },
             {
+              "id": "2",
+              "label": {
+                "en": "Quiet Drift",
+                "no": "Still drift",
+                "nl": "Stille drift",
+                "da": "Stille drift",
+                "de": "Leises Fahren",
+                "es": "Deslizamiento silencioso",
+                "fr": "Glissement silencieux",
+                "it": "Movimento silenzioso",
+                "sv": "Tyst glidning",
+                "pl": "Ciche przesuwanie",
+                "ru": "Тихое движение",
+                "ko": "저소음 이동"
+              }
+            },
+            {
               "id": "0xff",
               "label": {
                 "en": "Last Used",
@@ -8362,7 +8379,7 @@
             }
           ],
           "hint": {
-            "en": "Select the silent or performance mode of the motor.",
+            "en": "Select the performance, silent, quiet drift, or last-used mode of the motor.",
             "no": "Velg stille eller ytelsesmodus for motoren.",
             "nl": "Selecteer de stille of prestatie modus van de motor.",
             "da": "Vælg den stille eller ydelsestilstand for motoren.",
@@ -8594,6 +8611,23 @@
               }
             },
             {
+              "id": "2",
+              "label": {
+                "en": "Quiet Drift",
+                "no": "Still drift",
+                "nl": "Stille drift",
+                "da": "Stille drift",
+                "de": "Leises Fahren",
+                "es": "Deslizamiento silencioso",
+                "fr": "Glissement silencieux",
+                "it": "Movimento silenzioso",
+                "sv": "Tyst glidning",
+                "pl": "Ciche przesuwanie",
+                "ru": "Тихое движение",
+                "ko": "저소음 이동"
+              }
+            },
+            {
               "id": "0xff",
               "label": {
                 "en": "Last Used",
@@ -8612,18 +8646,18 @@
             }
           ],
           "hint": {
-            "en": "Select the silent or performance mode of the motor.",
-            "no": "Velg stille eller ytelsesmodus for motoren.",
-            "nl": "Selecteer de stille of prestatie modus van de motor.",
-            "da": "Vælg den stille eller ydeevne tilstand for motoren.",
-            "de": "Wählen Sie den Leise- oder Leistungsmodus des Motors.",
-            "es": "Seleccione el modo silencioso o de rendimiento del motor.",
-            "fr": "Sélectionnez le mode silencieux ou performance du moteur.",
-            "it": "Seleziona la modalità silenziosa o di prestazione del motore.",
-            "sv": "Välj motorens tysta eller prestanda-läge.",
-            "pl": "Wybierz tryb cichy lub wydajności silnika.",
-            "ru": "Выберите тихий или производительный режим работы двигателя.",
-            "ko": "모터의 조용한 또는 성능 모드를 선택하십시오."
+            "en": "Select the performance, silent, quiet drift, or last-used mode of the motor.",
+            "no": "Velg ytelse, stille, still drift eller sist brukte modus for motoren.",
+            "nl": "Selecteer de prestatie-, stille-, stille drift- of laatst gebruikte modus van de motor.",
+            "da": "Vælg ydeevne, stille, stille drift eller sidst brugte tilstand for motoren.",
+            "de": "Wählen Sie den Leistungs-, Leise-, Leises-Fahren- oder zuletzt verwendeten Modus des Motors.",
+            "es": "Seleccione el modo de rendimiento, silencioso, deslizamiento silencioso o el último utilizado del motor.",
+            "fr": "Sélectionnez le mode performance, silencieux, glissement silencieux ou dernière utilisation du moteur.",
+            "it": "Seleziona la modalità prestazioni, silenziosa, movimento silenzioso o ultimo uso del motore.",
+            "sv": "Välj motorens prestanda-, tysta-, tyst glidning- eller senast använda läge.",
+            "pl": "Wybierz tryb wydajności, cichy, ciche przesuwanie lub ostatnio używany silnika.",
+            "ru": "Выберите производительный, тихий, тихого движения или последний использованный режим двигателя.",
+            "ko": "모터의 성능, 조용한, 저소음 이동 또는 마지막 사용 모드를 선택하십시오."
           }
         },
         {
@@ -12709,7 +12743,8 @@
       "capabilities": [
         "measure_temperature",
         "measure_humidity",
-        "measure_luminance"
+        "measure_luminance",
+        "measure_battery"
       ]
     },
     {

@@ -141,6 +141,23 @@
           }
         },
         {
+          "id": "2",
+          "label": {
+            "en": "Quiet Drift",
+            "no": "Still drift",
+            "nl": "Stille drift",
+            "da": "Stille drift",
+            "de": "Leises Fahren",
+            "es": "Deslizamiento silencioso",
+            "fr": "Glissement silencieux",
+            "it": "Movimento silenzioso",
+            "sv": "Tyst glidning",
+            "pl": "Ciche przesuwanie",
+            "ru": "Тихое движение",
+            "ko": "저소음 이동"
+          }
+        },
+        {
           "id": "0xff",
           "label": {
             "en": "Last Used",
@@ -159,7 +176,7 @@
         }
       ],
       "hint": {
-        "en": "Select the silent or performance mode of the motor.",
+        "en": "Select the performance, silent, quiet drift, or last-used mode of the motor.",
         "no": "Velg stille eller ytelsesmodus for motoren.",
         "nl": "Selecteer de stille of prestatie modus van de motor.",
         "da": "Vælg den stille eller ydelsestilstand for motoren.",

@@ -163,15 +163,17 @@ class Relay2pmHubDevice extends HubDevice
 
 				if (data.switch1Status !== undefined)
 				{
-					this.setCapabilityValue('onoff.one', data.switch1Status === 1).catch(this.error);
+					const switch1Status = data.switch1Status === 1;
+					const oldSwitch1Status = this.getCapabilityValue('onoff.one');
+					this.setCapabilityValue('onoff.one', switch1Status).catch(this.error);
 
 					// Trigger flow for on/off
-					if (data.switch1Status === 1)
+					if (switch1Status && (oldSwitch1Status !== true))
 					{
 						this.homey.app.updateLog('Relay 2PM Trigger onoff_relay1_true', 3, 'hub', 'hub');
 						this.driver.relay1OnTrigger.trigger(this, null, null).catch(this.error);
 					}
-					else
+					else if (!switch1Status && (oldSwitch1Status !== false))
 					{
 						this.homey.app.updateLog('Relay 2PM Trigger onoff_relay1_false', 3, 'hub', 'hub');
 						this.driver.relay1OffTrigger.trigger(this, null, null).catch(this.error);
@@ -180,15 +182,17 @@ class Relay2pmHubDevice extends HubDevice
 
 				if (data.switch2Status !== undefined)
 				{
-					this.setCapabilityValue('onoff.two', data.switch2Status === 1).catch(this.error);
+					const switch2Status = data.switch2Status === 1;
+					const oldSwitch2Status = this.getCapabilityValue('onoff.two');
+					this.setCapabilityValue('onoff.two', switch2Status).catch(this.error);
 
 					// Trigger flow for on/off
-					if (data.switch2Status === 1)
+					if (switch2Status && (oldSwitch2Status !== true))
 					{
 						this.homey.app.updateLog('Relay 2PM Trigger onoff_relay2_true', 3, 'hub', 'hub');
 						this.driver.relay2OnTrigger.trigger(this, null, null).catch(this.error);
 					}
-					else
+					else if (!switch2Status && (oldSwitch2Status !== false))
 					{
 						this.homey.app.updateLog('Relay 2PM Trigger onoff_relay2_false', 3, 'hub', 'hub');
 						this.driver.relay2OffTrigger.trigger(this, null, null).catch(this.error);
