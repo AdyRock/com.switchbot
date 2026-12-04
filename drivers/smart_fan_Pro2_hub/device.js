@@ -73,7 +73,15 @@ class SmartFanPro2HubDevice extends HubDevice
 				this.setCapabilityValue('smart_fan_mode3', data.mode).catch(this.error);
 				this.setCapabilityValue('fan_speed', data.fanSpeed / 100).catch(this.error);
 				this.setCapabilityValue('night_light', data.nightStatus).catch(this.error);
-				this.setCapabilityValue('measure_battery', data.battery).catch(this.error);
+				const battery = this.normalizeBatteryPercentage(data.battery);
+				if (battery !== null)
+				{
+					if (!this.hasCapability('measure_battery'))
+					{
+						await this.addCapability('measure_battery');
+					}
+					this.setCapabilityValue('measure_battery', battery).catch(this.error);
+				}
 			}
 			this.unsetWarning().catch(this.error);
 		}

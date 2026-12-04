@@ -18,7 +18,8 @@
     "onoff",
     "fan_speed",
     "smart_fan_mode3",
-	"night_light"
+	"night_light",
+	"measure_battery"
   ],
   "$extends": [
     "hubDriver"
