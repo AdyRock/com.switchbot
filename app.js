@@ -74,6 +74,8 @@ const BLE_DISCOVERY_CACHE_RETRY_MS = 3000;
 const BLE_DISCOVERY_CACHE_MAX_INITIAL_ATTEMPTS = 10;
 const HUB_POLL_MISSING_AUTH_INTERVAL_MS = 60000;
 const WEBHOOK_AUTH_MISSING_INTERVAL_MS = 5 * 60 * 1000;
+const HOMEY_WEBHOOK_CONFIRM_INTERVAL_MS = 60 * 1000;
+const HOMEY_WEBHOOK_CONFIRM_ATTEMPTS = 3;
 const TEMPORARY_DIAGNOSTICS_DURATION_MS = 5 * 60 * 1000;
 const TEMPORARY_DIAGNOSTICS_COOLDOWN_MS = 15 * 60 * 1000;
 // Device types whose official API matrix has no Status, Command, or Webhook support.
@@ -669,7 +671,11 @@ class MyApp extends OAuth2App
 		this.bleBusy = false;
 		this.devicesMACs = [];
 		this.homeyWebhookRegTimerID = null;
+		this.homeyWebhookConfirmTimerID = null;
 		this.switchBotWebhookTimerID = null;
+		this.homeyWebhookMessageReceived = false;
+		this.homeyWebhookSilentRefreshes = 0;
+		this.refreshSwitchBotWebhookOnNextCheck = true;
 		this.temporaryDiagnosticsUntil = 0;
 		this.temporaryDiagnosticsNextAllowedAt = this.toPositiveInteger(this.homey.settings.get('temporaryDiagnosticsNextAllowedAt'), 0);
 		this.apiCallsPersistTimer = null;
@@ -1397,6 +1403,11 @@ class MyApp extends OAuth2App
 		{
 			this.homey.clearTimeout(this.homeyWebhookRegTimerID);
 			this.homeyWebhookRegTimerID = null;
+		}
+		if (this.homeyWebhookConfirmTimerID)
+		{
+			this.homey.clearTimeout(this.homeyWebhookConfirmTimerID);
+			this.homeyWebhookConfirmTimerID = null;
 		}
 		if (this.switchBotWebhookTimerID)
 		{
@@ -2483,6 +2494,11 @@ class MyApp extends OAuth2App
 	async doWebhookReg()
 	{
 		this.homeyWebhookRegTimerID = null;
+		if (this.homeyWebhookConfirmTimerID)
+		{
+			this.homey.clearTimeout(this.homeyWebhookConfirmTimerID);
+			this.homeyWebhookConfirmTimerID = null;
+		}
 		const data = {
 			$keys: this.devicesMACs,
 		};
@@ -2523,6 +2539,13 @@ class MyApp extends OAuth2App
 
 			this.homeyWebhook.on('message', async (args) =>
 			{
+				this.homeyWebhookMessageReceived = true;
+				this.homeyWebhookSilentRefreshes = 0;
+				if (this.homeyWebhookConfirmTimerID)
+				{
+					this.homey.clearTimeout(this.homeyWebhookConfirmTimerID);
+					this.homeyWebhookConfirmTimerID = null;
+				}
 				try
 				{
 					await this.processWebhookMessage(args.body);
@@ -2545,6 +2568,16 @@ class MyApp extends OAuth2App
 
 			this.updateLog(`Homey Webhook registered for devices ${this.homey.app.varToString(data)}`, 1, 'hub');
 			this.webhookRetryCount = 0;
+			if (!this.homeyWebhookMessageReceived && (this.homeyWebhookSilentRefreshes < HOMEY_WEBHOOK_CONFIRM_ATTEMPTS) && !this.homeyWebhookConfirmTimerID)
+			{
+				this.homeyWebhookSilentRefreshes++;
+				this.updateLog(`No webhook message received yet; refreshing the Homey webhook receiver in ${HOMEY_WEBHOOK_CONFIRM_INTERVAL_MS / 1000}s (attempt ${this.homeyWebhookSilentRefreshes}/${HOMEY_WEBHOOK_CONFIRM_ATTEMPTS})`, 1, 'hub');
+				this.homeyWebhookConfirmTimerID = this.homey.setTimeout(() =>
+				{
+					this.homeyWebhookConfirmTimerID = null;
+					this.doWebhookReg().catch((err) => this.updateLog(`Homey Webhook confirmation failed: ${err.message}`, 0, 'hub'));
+				}, HOMEY_WEBHOOK_CONFIRM_INTERVAL_MS);
+			}
 		}
 		catch (err)
 		{
@@ -2563,7 +2596,7 @@ class MyApp extends OAuth2App
 		}
 	}
 
-	async ensureSwitchBotWebhook()
+	async ensureSwitchBotWebhook(forceRefresh = false)
 	{
 		try
 		{
@@ -2599,21 +2632,36 @@ class MyApp extends OAuth2App
 						{
 							if (body.urls[0].localeCompare(Homey.env.WEBHOOK_URL, 'en', { sensitivity: 'base' }) === 0)
 							{
-								this.homey.app.updateLog(`SwitchBot webhook already registered (${webhookClientType})`, 1, 'hub');
-								return true;
-							}
-
-							// Delete the current web hook so we can replace it with ours
-							const response2 = await webhookClient.deleteWebhook(body.urls[0]);
-							if (response2)
-							{
-								if (response2.statusCode && response2.statusCode !== 100)
+								if (forceRefresh)
 								{
-									this.homey.app.updateLog(`Delete webhook failed\nInvalid response code: ${response2.statusCode}\nMessage: ${response2.message}`, 0, 'hub');
-									return false;
+									this.homey.app.updateLog(`Refreshing existing SwitchBot webhook (${webhookClientType}) after app startup`, 1, 'hub');
+									const response2 = await webhookClient.deleteWebhook(body.urls[0]);
+									if (response2 && response2.statusCode && response2.statusCode !== 100)
+									{
+										this.homey.app.updateLog(`Delete webhook failed\nInvalid response code: ${response2.statusCode}\nMessage: ${response2.message}`, 0, 'hub');
+										return false;
+									}
 								}
+								else
+								{
+									this.homey.app.updateLog(`SwitchBot webhook already registered (${webhookClientType})`, 1, 'hub');
+									return true;
+								}
+							}
+							else
+							{
+								// Delete the current web hook so we can replace it with ours
+								const response2 = await webhookClient.deleteWebhook(body.urls[0]);
+								if (response2)
+								{
+									if (response2.statusCode && response2.statusCode !== 100)
+									{
+										this.homey.app.updateLog(`Delete webhook failed\nInvalid response code: ${response2.statusCode}\nMessage: ${response2.message}`, 0, 'hub');
+										return false;
+									}
 
-								this.homey.app.updateLog(`Deleted old webhook (${webhookClientType})`, 3, 'hub');
+									this.homey.app.updateLog(`Deleted old webhook (${webhookClientType})`, 3, 'hub');
+								}
 							}
 						}
 						else
@@ -2626,6 +2674,11 @@ class MyApp extends OAuth2App
 				const response = await webhookClient.setWebhook(Homey.env.WEBHOOK_URL);
 				if (response)
 				{
+					if (response.statusCode === 190)
+					{
+						this.homey.app.updateLog(`SwitchBot webhook already exists (${webhookClientType}); keeping the verified URL`, 1, 'hub');
+						return true;
+					}
 					if (!response.statusCode || response.statusCode !== 100)
 					{
 						this.homey.app.updateLog(`Invalid response code: ${response.statusCode}\nMessage: ${response.message}`, 0, 'hub');
@@ -2709,7 +2762,12 @@ class MyApp extends OAuth2App
 		// Timer to check if the webhook is registered every hour. If not, try to register it again. If there are issues with the SwitchBot cloud or the Homey webhook service, try again every minute.
 		const startedAt = Date.now();
 		let timer = 60 * 60 * 1000;
-		const isRegistered = await this.ensureSwitchBotWebhook();
+		const forceRefresh = Boolean(this.refreshSwitchBotWebhookOnNextCheck);
+		const isRegistered = await this.ensureSwitchBotWebhook(forceRefresh);
+		if (isRegistered && forceRefresh)
+		{
+			this.refreshSwitchBotWebhookOnNextCheck = false;
+		}
 		if (!isRegistered)
 		{
 			// Retry after a minute, or once any rate limit back-off has expired
