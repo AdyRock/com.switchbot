@@ -24,7 +24,12 @@ async function run()
 	device.getData = () => ({ id: 'meter-1' });
 	device._getHubDeviceValues = async () => ({ temperature: 20, humidity: 50 });
 	device.setAvailable = () => {};
-	device.setCapabilityValue = async () => {};
+	device.normalizeBatteryPercentage = () => null;
+	const values = {};
+	device.setCapabilityValue = async (capabilityId, value) =>
+	{
+		values[capabilityId] = value;
+	};
 	device.hasCapability = () => false;
 	device.unsetWarning = async () => {};
 	device.homey = {
@@ -37,6 +42,33 @@ async function run()
 	assert.equal(logs.length, 1);
 	assert.ok(logs[0].includes('meter-1'));
 	assert.ok(logs[0].includes('"temperature":20'));
+	assert.deepEqual(values, { measure_temperature: 20, measure_humidity: 50 });
+
+	device._getHubDeviceValues = async () => ({ temperature: 68, humidity: 45, scale: 'FAHRENHEIT' });
+	assert.equal(await device.pollHubDeviceValues(), true);
+	assert.equal(values.measure_temperature, 20);
+	assert.equal(values.measure_humidity, 45);
+
+	await device.processWebhookMessage({
+		context: {
+			deviceMac: 'meter-1',
+			temperature: 22,
+			humidity: 55,
+			scale: 'CELSIUS',
+		},
+	});
+	assert.equal(values.measure_temperature, 22);
+	assert.equal(values.measure_humidity, 55);
+
+	await device.processWebhookMessage({
+		context: {
+			deviceMac: 'meter-1',
+			temperature: null,
+			humidity: null,
+		},
+	});
+	assert.equal(values.measure_temperature, 22);
+	assert.equal(values.measure_humidity, 55);
 }
 
 run().catch((err) =>

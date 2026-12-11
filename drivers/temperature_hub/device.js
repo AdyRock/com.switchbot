@@ -38,7 +38,7 @@ class TemperatureHubDevice extends HubDevice
 		// 	this.setUnavailable(err.message);
 		// }
 
-		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
+		this.homey.app.registerHomeyWebhook(dd.id, this).catch(this.error);
 
 		this.log('TemperatureHubDevice has been initialized');
 	}
@@ -61,6 +61,67 @@ class TemperatureHubDevice extends HubDevice
 		this.log('TemperatureHubDevice was renamed');
 	}
 
+	toCelsius(temperature, scale)
+	{
+		if ((temperature === undefined) || (temperature === null) || (temperature === ''))
+		{
+			return null;
+		}
+
+		const value = Number(temperature);
+		if (!Number.isFinite(value))
+		{
+			return null;
+		}
+
+		if (scale && (String(scale).toUpperCase() !== 'CELSIUS'))
+		{
+			return ((value - 32) * 5) / 9;
+		}
+
+		return value;
+	}
+
+	async updateSensorValues(data)
+	{
+		const temperature = this.toCelsius(data && data.temperature, data && data.scale);
+		if (temperature !== null)
+		{
+			await this.setCapabilityValue('measure_temperature', temperature);
+		}
+
+		const rawHumidity = data && data.humidity;
+		const humidity = (rawHumidity === undefined || rawHumidity === null || rawHumidity === '') ? null : Number(rawHumidity);
+		if (humidity !== null && Number.isFinite(humidity))
+		{
+			await this.setCapabilityValue('measure_humidity', humidity);
+		}
+
+		const rawLightLevel = data && data.lightLevel;
+		const lightLevel = (rawLightLevel === undefined || rawLightLevel === null || rawLightLevel === '') ? null : Number(rawLightLevel);
+		if (this.hasCapability('measure_luminance') && lightLevel !== null && Number.isFinite(lightLevel))
+		{
+			await this.setCapabilityValue('measure_luminance', lightLevel * 5);
+		}
+
+		const battery = this.normalizeBatteryPercentage(data && data.battery);
+		if (battery !== null)
+		{
+			if (!this.hasCapability('measure_battery'))
+			{
+				await this.addCapability('measure_battery');
+			}
+
+			await this.setCapabilityValue('measure_battery', battery);
+		}
+	}
+
+	async pollHubDeviceValues()
+	{
+		await this.getHubDeviceValues();
+		return true;
+	}
+
 	async getHubDeviceValues()
 	{
 		try
@@ -71,31 +132,7 @@ class TemperatureHubDevice extends HubDevice
 				this.setAvailable();
 				this.homey.app.updateLog(`Temperature Hub ${this.getData().id} got: ${this.homey.app.varToString(data)}`, 3, 'hub');
 
-				this.setCapabilityValue('measure_temperature', data.temperature).catch(this.error);
-				this.setCapabilityValue('measure_humidity', data.humidity).catch(this.error);
-
-				if (this.hasCapability('measure_luminance'))
-				{
-					this.setCapabilityValue('measure_luminance', data.lightLevel * 5).catch(this.error);
-				}
-
-				const battery = this.normalizeBatteryPercentage(data.battery);
-				if (battery !== null)
-				{
-					if (!this.hasCapability('measure_battery'))
-					{
-						try
-						{
-							await this.addCapability('measure_battery');
-						}
-						catch (err)
-						{
-							this.homey.app.updateLog(this.homey.app.varToString(err), 'hub');
-						}
-					}
-
-					this.setCapabilityValue('measure_battery', battery).catch(this.error);
-				}
+				await this.updateSensorValues(data);
 			}
 			this.unsetWarning().catch(this.error);
 		}
@@ -113,39 +150,7 @@ class TemperatureHubDevice extends HubDevice
 			const dd = this.getData();
 			if (dd.id === message.context.deviceMac)
 			{
-				// message is for this device
-				let { temperature } = message.context;
-				if (message.context.scale !== 'CELSIUS')
-				{
-					// Convert F to C
-					temperature = ((temperature - 32) * 5) / 9;
-				}
-
-				this.setCapabilityValue('measure_temperature', temperature).catch(this.error);
-				this.setCapabilityValue('measure_humidity', message.context.humidity).catch(this.error);
-
-				if (this.hasCapability('measure_luminance'))
-				{
-					this.setCapabilityValue('measure_luminance', message.context.lightLevel * 5).catch(this.error);
-				}
-
-				const battery = this.normalizeBatteryPercentage(message.context.battery);
-				if (battery !== null)
-				{
-					if (!this.hasCapability('measure_battery'))
-					{
-						try
-						{
-							await this.addCapability('measure_battery');
-						}
-						catch (err)
-						{
-							this.homey.app.updateLog(this.homey.app.varToString(err), 'hub');
-						}
-					}
-
-					this.setCapabilityValue('measure_battery', battery).catch(this.error);
-				}
+				await this.updateSensorValues(message.context);
 			}
 		}
 		catch (err)
