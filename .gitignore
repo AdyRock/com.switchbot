@@ -6,3 +6,4 @@ build/
 
 # Added by Homey CLI
 /.homeybuild/
+package-lock.json
