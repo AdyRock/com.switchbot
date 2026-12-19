@@ -1620,5 +1620,8 @@
 	},
 	"2.0.108": {
 		"en": "Added the Quiet Drift motor mode for Curtains (BLE and HUB). Improved the Radiator Thermostat with target temperature and mode updates, polling, and better temperature scale handling. Relay Switch 2PM on/off Flow triggers now only fire when the state actually changes. Fixed a double Fahrenheit conversion on the Meter Pro (HUB) and ignored invalid battery values on meter devices."
+	},
+	"2.0.109": {
+		"en": "Fixed Video Doorbell ring events so button presses trigger the alarm and update the event snapshot."
 	}
 }

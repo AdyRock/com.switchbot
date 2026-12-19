@@ -158,7 +158,7 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				const { detectionState, humanEvent } = message.context;
+				const { detectionState, humanEvent, ringEvent } = message.context;
 				if (detectionState || (humanEvent && humanEvent.detectionType === 'motion'))
 				{
 					const motionDetected = detectionState ? detectionState === 'DETECTED' : true;
@@ -173,9 +173,10 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 					}, this.getSetting('duration') * 1000);
 				}
 
-				if (message.context.press)
+				const doorbellPressed = Boolean(message.context.press) || Boolean(message.context.ringEvent);
+				if (doorbellPressed)
 				{
-					this.setCapabilityValue('alarm_generic', message.context.press).catch(this.error);
+					this.setCapabilityValue('alarm_generic', true).catch(this.error);
 					if (this.doorbellTimer)
 					{
 						this.homey.clearTimeout(this.doorbellTimer);
@@ -187,9 +188,12 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 				}
 
 				this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
-				if (humanEvent && typeof humanEvent.img === 'string')
+				const eventImage = (humanEvent && typeof humanEvent.img === 'string')
+					? humanEvent
+					: ringEvent;
+				if (eventImage && typeof eventImage.img === 'string')
 				{
-					await this.updateEventImage(humanEvent.img);
+					await this.updateEventImage(eventImage.img);
 				}
 			}
 		}

@@ -159,12 +159,44 @@ async function run()
 	motionEvent.calls.imageStream({ end: (data) => { servedImage = data; } });
 	assert.equal(servedImage.toString(), 'fake image');
 
-	await motionEvent.device.updateEventImage('https://kvs-event-shortcut-eu-prod.s3.eu-central-1.amazonaws.com/event.jpg');
-	assert.equal(motionEvent.calls.requestedImageUrl, 'https://kvs-event-shortcut-eu-prod.s3.eu-central-1.amazonaws.com/event.jpg');
+	motionEvent.device.getSetting = () => 10;
+	motionEvent.device.homey.setTimeout = (callback, delay) =>
+	{
+		motionEvent.calls.doorbellTimer = { callback, delay };
+		return motionEvent.calls.doorbellTimer;
+	};
+	motionEvent.device.homey.clearTimeout = () => {};
+	await motionEvent.device.processWebhookMessage({
+		context: {
+			deviceMac: 'B0E9FE7FE1F0',
+			ringEvent: {
+				detectionType: 'ring',
+				img: 'https://camera-images-eu-prod.s3.eu-central-1.amazonaws.com/doorbell-ring.jpg',
+			},
+		},
+	});
+	assert.equal(motionEvent.calls.values.alarm_generic, true);
+	assert.equal(motionEvent.calls.doorbellTimer.delay, 10000);
+	motionEvent.calls.doorbellTimer.callback();
+	assert.equal(motionEvent.calls.values.alarm_generic, false);
+
+	await motionEvent.device.processWebhookMessage({
+		context: {
+			deviceMac: 'B0E9FE7FE1F0',
+			press: true,
+		},
+	});
+	assert.equal(motionEvent.calls.values.alarm_generic, true);
+	motionEvent.calls.doorbellTimer.callback();
+	assert.equal(motionEvent.calls.values.alarm_generic, false);
 	assert.equal(imageAttempts, 3);
 
+	await motionEvent.device.updateEventImage('https://kvs-event-shortcut-eu-prod.s3.eu-central-1.amazonaws.com/event.jpg');
+	assert.equal(motionEvent.calls.requestedImageUrl, 'https://kvs-event-shortcut-eu-prod.s3.eu-central-1.amazonaws.com/event.jpg');
+	assert.equal(imageAttempts, 4);
+
 	await motionEvent.device.updateEventImage('https://kvs-event-shortcut-eu-prod.s3.eu-central-1.amazonaws.com.example.com/event.jpg');
-	assert.equal(imageAttempts, 3);
+	assert.equal(imageAttempts, 4);
 	assert.match(motionEvent.calls.logs.pop(), /Unsupported event image URL/);
 
 	for (const DeviceClass of [CameraHubDevice, CameraPlusHubDevice])
