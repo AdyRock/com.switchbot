@@ -12374,6 +12374,11 @@
         "night_light",
         "measure_battery"
       ],
+      "energy": {
+        "batteries": [
+          "OTHER"
+        ]
+      },
       "id": "smart_fan_Pro2_hub"
     },
     {

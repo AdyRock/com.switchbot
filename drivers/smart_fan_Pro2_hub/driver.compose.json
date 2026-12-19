@@ -21,6 +21,11 @@
 	"night_light",
 	"measure_battery"
   ],
+  "energy": {
+    "batteries": [
+      "OTHER"
+    ]
+  },
   "$extends": [
     "hubDriver"
   ]
