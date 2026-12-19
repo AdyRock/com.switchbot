@@ -4,6 +4,7 @@ const assert = require('assert').strict;
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const lockState = require('../lib/lock_state');
 
 const source = fs.readFileSync(path.join(__dirname, '../lib/lock_advanced_hub_device.js'), 'utf8');
 const deviceModule = { exports: {} };
@@ -15,6 +16,7 @@ vm.runInNewContext(source, {
 		{
 			return class {};
 		}
+		if (name === './lock_state') return lockState;
 		throw new Error(`Unexpected dependency: ${name}`);
 	},
 });

@@ -65,6 +65,7 @@ async function run()
 	assert.ok(result.notSupportableDevices.some((device) => device.deviceType === 'Outdoor Spotlight Cam'));
 	assert.ok(result.notSupportableDevices.some((device) => device.deviceType === 'Wallet Finder Card'));
 	assert.ok(result.notSupportableDevices.some((device) => device.deviceType === 'remote with screen'));
+	assert.ok(!result.notSupportableDevices.some((device) => device.deviceType === 'Pan/Tilt Cam Plus 3K'));
 
 	const paired = (id) => ({ getData: () => ({ id }) });
 	const driver = (id, name, devices) => ({
@@ -128,6 +129,27 @@ async function run()
 	const artFrame = await app.getDriverSupportMatrix('hub');
 	assert.equal(artFrame.totalUnsupported, 0);
 	assert.equal(artFrame.recommendations[0].recommendedDriverId, 'art_frame_hub');
+
+	app.homey.drivers.getDrivers = () => ({
+		camera_plus_hub: driver('camera_plus_hub', 'Camera Plus', []),
+		solar_camera_hub: driver('solar_camera_hub', 'Solar Camera', []),
+		vision_doorbell_hub: driver('vision_doorbell_hub', 'Vision Doorbell', []),
+	});
+	app.getHUBDevices = async () => ({
+		deviceList: [
+			{ deviceId: '1', deviceType: 'Pan/Tilt Cam Plus 3K' },
+			{ deviceId: '2', deviceType: 'Outdoor PTC 3K' },
+			{ deviceId: '3', deviceType: 'Solar Pan/Tilt Cam 2K' },
+			{ deviceId: '4', deviceType: 'Vision Doorbell' },
+		],
+		infraredRemoteList: [],
+	});
+	const cameras = await app.getDriverSupportMatrix('hub');
+	assert.equal(cameras.totalUnsupported, 0);
+	assert.equal(cameras.recommendations.find((item) => item.deviceId === '1').recommendedDriverId, 'camera_plus_hub');
+	assert.equal(cameras.recommendations.find((item) => item.deviceId === '2').recommendedDriverId, 'camera_plus_hub');
+	assert.equal(cameras.recommendations.find((item) => item.deviceId === '3').recommendedDriverId, 'solar_camera_hub');
+	assert.equal(cameras.recommendations.find((item) => item.deviceId === '4').recommendedDriverId, 'vision_doorbell_hub');
 	// eslint-disable-next-line no-console
 	console.log('Driver support matrix tests passed');
 }

@@ -87,7 +87,6 @@ const API_LIST_ONLY_DEVICE_TYPES = new Set([
 	'Hub Mini2',
 	'Pan/Tilt Cam 2K',
 	'Pan/Tilt Cam Plus 2K',
-	'Pan/Tilt Cam Plus 3K',
 	'Remote',
 	'remote with screen',
 	'Outdoor Spotlight Cam',
@@ -475,6 +474,7 @@ class MyApp extends OAuth2App
 
 		// Redact known query/body secret patterns.
 		sanitized = sanitized
+			.replace(/https:\/\/(?:camera-images|kvs-event-shortcut)-[a-z0-9-]+\.s3[.-][a-z0-9-]+\.amazonaws\.com\/[^\s"\\]*/gi, '[redacted camera image URL]')
 			.replace(/([?&]client_id=)[^&\s]+/gi, '$1***')
 			.replace(/([?&]client_secret=)[^&\s]+/gi, '$1***')
 			.replace(/([?&]code=)[^&\s]+/gi, '$1***')

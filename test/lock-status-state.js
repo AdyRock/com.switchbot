@@ -4,6 +4,7 @@ const assert = require('assert').strict;
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const lockState = require('../lib/lock_state');
 
 const source = fs.readFileSync(path.join(__dirname, '../lib/lock_advanced_hub_device.js'), 'utf8');
 const deviceModule = { exports: {} };
@@ -15,6 +16,7 @@ vm.runInNewContext(source, {
 		{
 			return class {};
 		}
+		if (name === './lock_state') return lockState;
 		throw new Error(`Unexpected dependency: ${name}`);
 	},
 	Set,
@@ -88,6 +90,21 @@ async function run()
 	assert.equal(transition.values.locked, false);
 	assert.equal(transition.values.locked_status, 'Unlocked');
 	assert.deepEqual(transition.triggers, ['unlocked']);
+
+	const aliases = createDevice();
+	await aliases.device.updateLockSnapshot({ lockState: 'lock', doorState: 'close' });
+	await aliases.device.updateLockSnapshot({ lockState: 'LOCKED', doorState: 'CLOSED' });
+	assert.equal(aliases.values.locked, true);
+	assert.equal(aliases.values.alarm_contact, false);
+	assert.deepEqual(aliases.triggers, []);
+	await aliases.device.updateLockSnapshot({ lockState: 'unlock', doorState: 'OPENED' });
+	await aliases.device.updateLockSnapshot({ lockState: 'UNLOCKED', doorState: 'open' });
+	assert.equal(aliases.values.locked, false);
+	assert.equal(aliases.values.alarm_contact, true);
+	assert.deepEqual(aliases.triggers, ['unlocked']);
+	await aliases.device.updateLockSnapshot({ lockState: 'lock' });
+	assert.equal(aliases.values.locked, true);
+	assert.deepEqual(aliases.triggers, ['unlocked', 'locked']);
 
 	const jammed = createDevice({ locked: true, locked_status: 'Locked', alarm_generic: false });
 	await jammed.device.updateLockSnapshot({ lockState: 'jammed' });

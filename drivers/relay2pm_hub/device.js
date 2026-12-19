@@ -81,6 +81,18 @@ class Relay2pmHubDevice extends HubDevice
 		return true;
 	}
 
+	updateOverloadAlarm(capability, value)
+	{
+		if (value === true || value === 1 || value === false || value === 0)
+		{
+			this.setCapabilityValue(capability, value === true || value === 1).catch(this.error);
+		}
+		else if (value !== undefined && value !== null)
+		{
+			this.homey.app.updateLog(`Unknown overload state for ${capability}: ${value}`, 1, 'hub');
+		}
+	}
+
 	async getHubDeviceValues()
 	{
 		if (!this.initialised)
@@ -199,25 +211,8 @@ class Relay2pmHubDevice extends HubDevice
 					}
 				}
 
-				if (data.switch1Overload !== undefined)
-				{
-					this.setCapabilityValue('alarm_power.one', data.switch1Overload === 1).catch(this.error);
-				}
-
-				if (data.switch2Overload !== undefined)
-				{
-					this.setCapabilityValue('alarm_power.two', data.switch2Overload === 1).catch(this.error);
-				}
-
-				if (data.switch1Overload !== undefined)
-				{
-					this.setCapabilityValue('alarm_power.one', data.switch1Overload === 1).catch(this.error);
-				}
-
-				if (data.switch2Overload !== undefined)
-				{
-					this.setCapabilityValue('alarm_power.two', data.switch2Overload === 1).catch(this.error);
-				}
+				this.updateOverloadAlarm('alarm_power.one', data.switch1Overload);
+				this.updateOverloadAlarm('alarm_power.two', data.switch2Overload);
 			}
 		}
 		catch (err)

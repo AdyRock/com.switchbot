@@ -3,6 +3,7 @@
 'use strict';
 
 const HubDevice = require('../hub_device');
+const { normalizeLockState, toDoorOpenState } = require('../../lib/lock_state');
 
 class LockHubDevice extends HubDevice
 {
@@ -86,6 +87,30 @@ class LockHubDevice extends HubDevice
 		return super.setDeviceData(data).catch(this.error);
 	}
 
+	updateLockStates(data)
+	{
+		const lockState = normalizeLockState(data.lockState);
+		if (['locked', 'unlocked', 'jammed'].includes(lockState))
+		{
+			this.setCapabilityValue('locked', lockState === 'locked').catch(this.error);
+			this.setCapabilityValue('alarm_generic', lockState === 'jammed').catch(this.error);
+		}
+		else if (data.lockState !== undefined && data.lockState !== null)
+		{
+			this.homey.app.updateLog(`Unknown lock state: ${data.lockState}`, 1, 'hub');
+		}
+
+		const doorOpen = toDoorOpenState(data.doorState);
+		if (doorOpen !== null)
+		{
+			this.setCapabilityValue('alarm_contact', doorOpen).catch(this.error);
+		}
+		else if (data.doorState !== undefined && data.doorState !== null)
+		{
+			this.homey.app.updateLog(`Unknown door state: ${data.doorState}`, 1, 'hub');
+		}
+	}
+
 	async getHubDeviceValues()
 	{
 		try
@@ -96,9 +121,7 @@ class LockHubDevice extends HubDevice
 				this.setAvailable();
 				this.homey.app.updateLog(`Lock Hub got: ${this.homey.app.varToString(data)}`, 3, 'hub');
 
-				this.setCapabilityValue('locked', data.lockState === 'locked').catch(this.error);
-				this.setCapabilityValue('alarm_generic', data.lockState === 'jammed').catch(this.error);
-				this.setCapabilityValue('alarm_contact', (data.doorState === 'open') || (data.doorState === 'opened')).catch(this.error);
+				this.updateLockStates(data);
 
 				if (data.battery)
 				{
@@ -140,8 +163,7 @@ class LockHubDevice extends HubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				this.setCapabilityValue('locked', message.context.lockState === 'LOCKED').catch(this.error);
-				this.setCapabilityValue('alarm_generic', message.context.lockState === 'JAMMED').catch(this.error);
+				this.updateLockStates(message.context);
 
 				if (message.context.battery)
 				{

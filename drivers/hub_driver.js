@@ -36,7 +36,7 @@ class HubDriver extends OAuth2Driver
 		socket.setHandler('list_devices', async () => this.onPairListDevices({ oAuth2Client: null }));
 	}
 
-	async getHUBDevices(oAuth2Client, type, RemoteList = false, requireHub = false)
+	async getHUBDevices(oAuth2Client, type, RemoteList = false, requireHub = false, resolveUntypedDeviceType = null)
 	{
 		let response = null;
 
@@ -171,27 +171,32 @@ class HubDriver extends OAuth2Driver
 					// Create an array of devices
 					for (const device of searchData.deviceList)
 					{
+						let { deviceType } = device;
+						if (!deviceType && resolveUntypedDeviceType && device.deviceId)
+						{
+							deviceType = await resolveUntypedDeviceType(device, oAuth2Client);
+						}
 						let found = false;
 						if (Array.isArray(type))
 						{
-							found = (type.findIndex((typeEntry) => typeEntry === device.deviceType) >= 0);
+							found = (type.findIndex((typeEntry) => typeEntry === deviceType) >= 0);
 						}
 						else
 						{
-							found = (device.deviceType === type);
+							found = (deviceType === type);
 						}
 
 						if (!found)
 						{
 							if (type === 'Curtain')
 							{
-								found = ((!device.deviceType) && (device.master === true));
+								found = ((!deviceType) && (device.master === true));
 							}
 						}
 
 						if (found)
 						{
-							if (((device.master === undefined) || (device.master === true)) && (!requireHub || device.deviceType.includes('Hub') || device.hubDeviceId !== ''))
+							if (((device.master === undefined) || (device.master === true)) && (!requireHub || (deviceType && deviceType.includes('Hub')) || device.hubDeviceId !== ''))
 							{
 								this.homey.app.updateLog('Found device: ', 'hub');
 								this.homey.app.updateLog(this.homey.app.varToString(device), 'hub');
@@ -199,7 +204,7 @@ class HubDriver extends OAuth2Driver
 								let data = {};
 								data = {
 									id: device.deviceId,
-									type: device.deviceType,
+									type: deviceType,
 									deviceName: device.deviceName,
 								};
 

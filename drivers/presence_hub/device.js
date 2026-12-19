@@ -47,6 +47,25 @@ class PresenceHubDevice extends HubDevice
 		this.log('PresenceHubDevice was renamed');
 	}
 
+	updateBrightness(brightness)
+	{
+		if (brightness !== 'bright' && brightness !== 'dim')
+		{
+			if (brightness !== undefined && brightness !== null)
+			{
+				this.homey.app.updateLog(`Unknown motion sensor brightness: ${brightness}`, 1, 'hub');
+			}
+			return;
+		}
+
+		const bright = brightness === 'bright';
+		if (this.getCapabilityValue('bright') !== bright)
+		{
+			this.setCapabilityValue('bright', bright).catch(this.error);
+			this.driver.bright_changed(this, bright);
+		}
+	}
+
 	async pollHubDeviceValues()
 	{
 		await this.getHubDeviceValues();
@@ -65,12 +84,7 @@ class PresenceHubDevice extends HubDevice
 
 				this.setCapabilityValue('alarm_motion', data.moveDetected).catch(this.error);
 
-				const bright = (data.brightness === 'bright');
-				if (this.getCapabilityValue('bright') !== bright)
-				{
-					this.setCapabilityValue('bright', bright).catch(this.error);
-					this.driver.bright_changed(this, bright);
-				}
+				this.updateBrightness(data.brightness);
 
 				if (data.battery)
 				{
@@ -106,7 +120,15 @@ class PresenceHubDevice extends HubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				this.setCapabilityValue('alarm_motion', message.context.detectionState === 'DETECTED').catch(this.error);
+				if (message.context.detectionState === 'DETECTED' || message.context.detectionState === 'NOT_DETECTED')
+				{
+					this.setCapabilityValue('alarm_motion', message.context.detectionState === 'DETECTED').catch(this.error);
+				}
+				else if (message.context.detectionState !== undefined && message.context.detectionState !== null)
+				{
+					this.homey.app.updateLog(`Unknown motion sensor state: ${message.context.detectionState}`, 1, 'hub');
+				}
+				this.updateBrightness(message.context.brightness);
 
 				if (message.context.battery)
 				{

@@ -13,6 +13,7 @@ class VideoDoorBellDriver extends HubDriver
 	async onOAuth2Init()
 	{
 		super.onOAuth2Init();
+		this.humanDetectedTrigger = this.homey.flow.getDeviceTriggerCard('video_doorbell_human_detected');
 		this.log('VideoDoorBellDriver has been initialized');
 	}
 

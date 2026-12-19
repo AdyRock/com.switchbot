@@ -1623,5 +1623,8 @@
 	},
 	"2.0.109": {
 		"en": "Fixed Video Doorbell ring events so button presses trigger the alarm and update the event snapshot."
+	},
+	"2.0.110": {
+		"en": "Added a separate human detection alarm and Flow trigger for the Video Doorbell, and support for motion events. Improved retrieval of delayed camera event snapshots and removed signed image URLs from logs. Added Solar Pan/Tilt Cam 2K and Vision Doorbell support, and improved Pan/Tilt Cam Plus 3K and Outdoor Pan/Tilt Cam 3K pairing and snapshots. Updated lock, Relay Switch 2PM, Hub 3 and Motion Sensor handlers to support old and new API states."
 	}
 }

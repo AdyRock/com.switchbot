@@ -1,0 +1,23 @@
+{
+	"name": {
+		"en": "Solar Pan/Tilt Cam 2K"
+	},
+	"class": "camera",
+	"capabilities": [
+		"alarm_motion",
+		"motion_enabled",
+		"measure_battery",
+		"alarm_generic"
+	],
+	"energy": {
+		"batteries": ["INTERNAL"]
+	},
+	"capabilitiesOptions": {
+		"alarm_generic": {
+			"title": {
+				"en": "Offline"
+			}
+		}
+	},
+	"$extends": ["hubDriver"]
+}

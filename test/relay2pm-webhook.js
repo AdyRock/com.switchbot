@@ -77,6 +77,24 @@ async function run()
 		relay2On: 1,
 		relay2Off: 1,
 	});
+
+	await device.processWebhookMessage({
+		context: { deviceMac: 'relay-id', switch1Overload: true, switch2Overload: false },
+	});
+	assert.equal(values['alarm_power.one'], true);
+	assert.equal(values['alarm_power.two'], false);
+
+	await device.processWebhookMessage({
+		context: { deviceMac: 'relay-id', switch1Overload: 0, switch2Overload: 1 },
+	});
+	assert.equal(values['alarm_power.one'], false);
+	assert.equal(values['alarm_power.two'], true);
+
+	await device.processWebhookMessage({
+		context: { deviceMac: 'relay-id', switch1Overload: 'unknown' },
+	});
+	assert.equal(values['alarm_power.one'], false);
+	assert.equal(values['alarm_power.two'], true);
 }
 
 run()

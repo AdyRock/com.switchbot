@@ -2,9 +2,9 @@
 
 'use strict';
 
-const CameraEventHubDevice = require('../../lib/camera_event_hub_device');
+const CameraStatusHubDevice = require('../../lib/camera_status_hub_device');
 
-class CameraHubDevice extends CameraEventHubDevice
+class CameraHubDevice extends CameraStatusHubDevice
 {
 
 	/**

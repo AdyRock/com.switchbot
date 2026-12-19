@@ -37,6 +37,9 @@ const MyApp = appModule.exports;
 
 const app = Object.create(MyApp.prototype);
 app.updateLog = () => {};
+const signedImageLog = 'Got webhook {"img":"https://camera-images-eu-prod.s3.eu-central-1.amazonaws.com/photo.jpg?X-Amz-Signature=secret&X-Amz-Security-Token=secret"}';
+assert.equal(app.normalizeLogMessage(signedImageLog), 'Got webhook {"img":"[redacted camera image URL]"}');
+assert.equal(app.normalizeLogMessage('No camera image'), 'No camera image');
 
 const now = Date.now();
 assert.equal(app.enableTemporaryDiagnostics(), true);

@@ -1,0 +1,21 @@
+{
+	"name": {
+		"en": "Vision Doorbell"
+	},
+	"class": "doorbell",
+	"capabilities": [
+		"measure_battery",
+		"alarm_generic"
+	],
+	"energy": {
+		"batteries": ["INTERNAL"]
+	},
+	"capabilitiesOptions": {
+		"alarm_generic": {
+			"title": {
+				"en": "Offline"
+			}
+		}
+	},
+	"$extends": ["hubDriver"]
+}

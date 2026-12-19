@@ -1,0 +1,24 @@
+{
+	"title": {
+		"en": "A human is detected",
+		"no": "En person oppdages",
+		"nl": "Een persoon wordt gedetecteerd",
+		"da": "En person registreres",
+		"de": "Eine Person wird erkannt",
+		"es": "Se detecta una persona",
+		"fr": "Une personne est détectée",
+		"it": "Viene rilevata una persona",
+		"sv": "En person upptäcks",
+		"pl": "Wykryto osobę",
+		"ru": "Обнаружен человек",
+		"ko": "사람이 감지됨"
+	},
+	"platforms": ["local", "cloud"],
+	"args": [
+		{
+			"type": "device",
+			"name": "device",
+			"filter": "driver_id=video_doorbell"
+		}
+	]
+}

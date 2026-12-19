@@ -14,6 +14,12 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 	{
 		await super.onInit();
 
+		if (!this.hasCapability('alarm_human'))
+		{
+			await this.addCapability('alarm_human');
+		}
+		await this.setCapabilityValue('alarm_human', false);
+
 		if (!this.hasCapability('motion_enabled'))
 		{
 			await this.addCapability('motion_enabled').catch(this.error);
@@ -60,6 +66,12 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 			{
 				this.homey.clearTimeout(this.motionTimer);
 				this.setCapabilityValue('alarm_motion', false).catch(this.error);
+			}
+			if (this.humanTimer)
+			{
+				this.homey.clearTimeout(this.humanTimer);
+				this.humanTimer = null;
+				this.setCapabilityValue('alarm_human', false).catch(this.error);
 			}
 		}
 		if ((changedKeys.indexOf('ip') >= 0) || (changedKeys.indexOf('username') >= 0) || (changedKeys.indexOf('password') >= 0))
@@ -158,8 +170,10 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 			if (dd.id === message.context.deviceMac)
 			{
 				// message is for this device
-				const { detectionState, humanEvent, ringEvent } = message.context;
-				if (detectionState || (humanEvent && humanEvent.detectionType === 'motion'))
+				const { detectionState, humanEvent, motionEvent, ringEvent } = message.context;
+				const motionDetectedEvent = (humanEvent && humanEvent.detectionType === 'motion')
+					|| (motionEvent && motionEvent.detectionType === 'motion');
+				if (detectionState || motionDetectedEvent)
 				{
 					const motionDetected = detectionState ? detectionState === 'DETECTED' : true;
 					this.setCapabilityValue('alarm_motion', motionDetected).catch(this.error);
@@ -171,6 +185,21 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 					{
 						this.setCapabilityValue('alarm_motion', false).catch(this.error);
 					}, this.getSetting('duration') * 1000);
+				}
+
+				if (humanEvent && humanEvent.detectionType === 'human')
+				{
+					await this.setCapabilityValue('alarm_human', true);
+					if (this.humanTimer)
+					{
+						this.homey.clearTimeout(this.humanTimer);
+					}
+					this.humanTimer = this.homey.setTimeout(() =>
+					{
+						this.humanTimer = null;
+						this.setCapabilityValue('alarm_human', false).catch(this.error);
+					}, this.getSetting('duration') * 1000);
+					this.driver.humanDetectedTrigger.trigger(this).catch(this.error);
 				}
 
 				const doorbellPressed = Boolean(message.context.press) || Boolean(message.context.ringEvent);
@@ -188,12 +217,11 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 				}
 
 				this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);
-				const eventImage = (humanEvent && typeof humanEvent.img === 'string')
-					? humanEvent
-					: ringEvent;
+				const eventImage = [humanEvent, motionEvent, ringEvent]
+					.find((event) => event && typeof event.img === 'string');
 				if (eventImage && typeof eventImage.img === 'string')
 				{
-					await this.updateEventImage(eventImage.img);
+					this.updateEventImage(eventImage.img).catch(this.error);
 				}
 			}
 		}

@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "com.switchbot",
-  "version": "2.0.109",
+  "version": "2.0.110",
   "compatibility": ">=12.2.0",
   "platforms": [
     "local",
@@ -2345,6 +2345,34 @@
           }
         ],
         "id": "vaccum_task_changed_to"
+      },
+      {
+        "title": {
+          "en": "A human is detected",
+          "no": "En person oppdages",
+          "nl": "Een persoon wordt gedetecteerd",
+          "da": "En person registreres",
+          "de": "Eine Person wird erkannt",
+          "es": "Se detecta una persona",
+          "fr": "Une personne est détectée",
+          "it": "Viene rilevata una persona",
+          "sv": "En person upptäcks",
+          "pl": "Wykryto osobę",
+          "ru": "Обнаружен человек",
+          "ko": "사람이 감지됨"
+        },
+        "platforms": [
+          "local",
+          "cloud"
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=video_doorbell"
+          }
+        ],
+        "id": "video_doorbell_human_detected"
       },
       {
         "platforms": [
@@ -12537,6 +12565,103 @@
           "template": "login_oauth2"
         }
       ],
+      "icon": "/drivers/solar_camera_hub/assets/icon.svg",
+      "images": {
+        "large": "/drivers/solar_camera_hub/assets/images/large.jpg",
+        "small": "/drivers/solar_camera_hub/assets/images/small.jpg"
+      },
+      "name": {
+        "en": "Solar Pan/Tilt Cam 2K"
+      },
+      "class": "camera",
+      "capabilities": [
+        "alarm_motion",
+        "motion_enabled",
+        "measure_battery",
+        "alarm_generic"
+      ],
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      },
+      "capabilitiesOptions": {
+        "alarm_generic": {
+          "title": {
+            "en": "Offline"
+          }
+        }
+      },
+      "id": "solar_camera_hub",
+      "settings": [
+        {
+          "id": "duration",
+          "type": "number",
+          "label": {
+            "en": "Motion Duration",
+            "nl": "Bewegingsduur",
+            "no": "Bevegelsesvarighet",
+            "da": "Bevægelsesvarighed",
+            "de": "Bewegungsdauer",
+            "es": "Duración del movimiento",
+            "fr": "Durée du mouvement",
+            "it": "Durata del movimento",
+            "sv": "Rörelsens varaktighet",
+            "pl": "Czas trwania ruchu",
+            "ru": "Длительность движения",
+            "ko": "이동 시간"
+          },
+          "value": 10,
+          "min": 1,
+          "max": 240,
+          "units": {
+            "en": "seconds",
+            "nl": "seconden",
+            "no": "sekunder",
+            "da": "sekunder",
+            "de": "Sekunden",
+            "es": "segundos",
+            "fr": "secondes",
+            "it": "secondi",
+            "sv": "sekunder",
+            "pl": "sekundy",
+            "ru": "секунды",
+            "ko": "초"
+          }
+        }
+      ]
+    },
+    {
+      "platforms": [
+        "local",
+        "cloud"
+      ],
+      "connectivity": [
+        "cloud"
+      ],
+      "pair": [
+        {
+          "id": "login_oauth2",
+          "template": "login_oauth2"
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "repair": [
+        {
+          "id": "login_oauth2",
+          "template": "login_oauth2"
+        }
+      ],
       "icon": "/drivers/speaker/assets/icon.svg",
       "images": {
         "large": "/drivers/speaker/assets/images/large.jpg",
@@ -12876,6 +13001,7 @@
       "capabilities": [
         "motion_enabled",
         "alarm_motion",
+        "alarm_human",
         "alarm_generic",
         "measure_battery"
       ],
@@ -12992,18 +13118,18 @@
           "id": "duration",
           "type": "number",
           "label": {
-            "en": "Motion / Doorbell Duration",
-            "nl": "Duur Beweging / Deurbel",
-            "no": "Bevegelses- / Ringeklokkevarighet",
-            "da": "Bevægelses- / Dørklokkevarighed",
-            "de": "Bewegungs- / Türklingeldauer",
-            "es": "Duración de Movimiento / Timbre",
-            "fr": "Durée Mouvement / Sonnette",
-            "it": "Durata Movimento / Campanello",
-            "sv": "Rörelse- / Dörrklocka Varaktighet",
-            "pl": "Czas trwania ruchu / dzwonka",
-            "ru": "Продолжительность движения / звонка",
-            "ko": "모션 / 초인종 지속 시간"
+            "en": "Motion / Human / Doorbell Duration",
+            "nl": "Duur Beweging / Persoon / Deurbel",
+            "no": "Varighet for bevegelse / person / ringeklokke",
+            "da": "Varighed for bevægelse / person / dørklokke",
+            "de": "Dauer für Bewegung / Person / Türklingel",
+            "es": "Duración de movimiento / persona / timbre",
+            "fr": "Durée mouvement / personne / sonnette",
+            "it": "Durata movimento / persona / campanello",
+            "sv": "Varaktighet för rörelse / person / dörrklocka",
+            "pl": "Czas trwania ruchu / osoby / dzwonka",
+            "ru": "Продолжительность движения / человека / звонка",
+            "ko": "움직임 / 사람 / 초인종 지속 시간"
           },
           "value": 10,
           "min": 1,
@@ -13024,6 +13150,64 @@
           }
         }
       ]
+    },
+    {
+      "platforms": [
+        "local",
+        "cloud"
+      ],
+      "connectivity": [
+        "cloud"
+      ],
+      "pair": [
+        {
+          "id": "login_oauth2",
+          "template": "login_oauth2"
+        },
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "repair": [
+        {
+          "id": "login_oauth2",
+          "template": "login_oauth2"
+        }
+      ],
+      "icon": "/drivers/vision_doorbell_hub/assets/icon.svg",
+      "images": {
+        "large": "/drivers/vision_doorbell_hub/assets/images/large.jpg",
+        "small": "/drivers/vision_doorbell_hub/assets/images/small.jpg"
+      },
+      "name": {
+        "en": "Vision Doorbell"
+      },
+      "class": "doorbell",
+      "capabilities": [
+        "measure_battery",
+        "alarm_generic"
+      ],
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      },
+      "capabilitiesOptions": {
+        "alarm_generic": {
+          "title": {
+            "en": "Offline"
+          }
+        }
+      },
+      "id": "vision_doorbell_hub"
     },
     {
       "id": "water_leak_ble",
@@ -13620,6 +13804,28 @@
       "setable": false,
       "uiComponent": "sensor",
       "icon": "/assets/dry.svg"
+    },
+    "alarm_human": {
+      "type": "boolean",
+      "title": {
+        "en": "Human detected",
+        "no": "Person oppdaget",
+        "nl": "Persoon gedetecteerd",
+        "da": "Person registreret",
+        "de": "Person erkannt",
+        "es": "Persona detectada",
+        "fr": "Personne détectée",
+        "it": "Persona rilevata",
+        "sv": "Person upptäckt",
+        "pl": "Wykryto osobę",
+        "ru": "Обнаружен человек",
+        "ko": "사람 감지됨"
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/motion.svg"
     },
     "arrow_up": {
       "type": "boolean",

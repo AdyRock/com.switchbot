@@ -1,0 +1,22 @@
+{
+	"type": "boolean",
+	"title": {
+		"en": "Human detected",
+		"no": "Person oppdaget",
+		"nl": "Persoon gedetecteerd",
+		"da": "Person registreret",
+		"de": "Person erkannt",
+		"es": "Persona detectada",
+		"fr": "Personne détectée",
+		"it": "Persona rilevata",
+		"sv": "Person upptäckt",
+		"pl": "Wykryto osobę",
+		"ru": "Обнаружен человек",
+		"ko": "사람 감지됨"
+	},
+	"getable": true,
+	"setable": false,
+	"uiComponent": "sensor",
+	"insights": true,
+	"icon": "/assets/motion.svg"
+}
