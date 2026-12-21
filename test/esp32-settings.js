@@ -46,6 +46,74 @@ async function testSnapshot()
 	assert.equal(disabled.hubs.length, 2);
 }
 
+async function testLogSources()
+{
+	const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+	const appModule = { exports: {} };
+	class Base {}
+	vm.runInNewContext(source, {
+		module: appModule,
+		Buffer,
+		process: { env: {} },
+		require: (name) =>
+		{
+			if (name === 'homey') return { env: {} };
+			if (name === 'homey-oauth2app') return { OAuth2App: Base };
+			if (name === './lib/ble_hub_interface') return BLEHubInterface;
+			return {};
+		},
+	});
+	const App = appModule.exports;
+	const app = new App();
+	let selectedSource = 'ble-homey';
+	const lines = [];
+	app.homey = { settings: { get: (key) => ({ logLevel: 3, logSource: selectedSource })[key] } };
+	app.originalLog = (line) => lines.push(line);
+	app.originalError = (error) => assert.fail(error);
+	app.diagLog = '';
+	app.updateLog('Homey advertisement', 2, 'ble');
+	app.updateLog('ESP32 announcement', 2, 'esp32');
+	app.updateLog('HUB request', 2, 'hub');
+	assert.deepEqual(lines, ['Homey advertisement']);
+
+	const hub = Object.create(BLEHubInterface.prototype);
+	hub.homey = { app };
+	hub.getBLEHubRegisteredDispatches = () => [{
+		payload: {},
+		device: {
+			syncBLEEvents: async () =>
+			{
+				await Promise.resolve();
+				app.updateLog('ESP32 device callback', 2, 'ble');
+			},
+		},
+	}];
+	const pending = hub.newBLEHubData([{}]);
+	app.updateLog('Concurrent Homey advertisement', 2, 'ble');
+	await pending;
+	assert.deepEqual(lines, ['Homey advertisement', 'Concurrent Homey advertisement']);
+
+	lines.length = 0;
+	selectedSource = 'esp32';
+	await hub.newBLEHubData([{}]);
+	app.updateLog('Homey advertisement', 2, 'ble');
+	assert.ok(lines.some((line) => line === 'ESP32 device callback'));
+	assert.ok(lines.some((line) => line.includes('Received BLE hub payload')));
+	assert.ok(!lines.includes('Homey advertisement'));
+
+	lines.length = 0;
+	selectedSource = 'ble';
+	app.updateLog('Homey advertisement', 2, 'ble');
+	app.updateLog('ESP32 announcement', 2, 'esp32');
+	assert.deepEqual(lines, ['Homey advertisement', 'ESP32 announcement']);
+	lines.length = 0;
+	selectedSource = 'hub';
+	app.updateLog('ESP32 announcement', 2, 'esp32');
+	app.updateLog('HUB request', 2, 'hub');
+	app.updateLog('ESP32 error', 0, 'esp32');
+	assert.deepEqual(lines, ['HUB request', 'ESP32 error']);
+}
+
 function extract(html, start, end)
 {
 	const from = html.indexOf(start);
@@ -269,6 +337,7 @@ async function main()
 {
 	const html = fs.readFileSync(path.join(__dirname, '../settings/index.html'), 'utf8');
 	await testSnapshot();
+	await testLogSources();
 	testRendering(html);
 	testHubLinks(html);
 	testUptimeAndDeviceDetails(html);

@@ -683,6 +683,28 @@ class MyApp extends OAuth2App
 		this.webhookAuthMissingLogged = false;
 		this.cachedFirstOAuth2Client = null;
 		this.cachedFirstOAuth2SessionId = null;
+		this.bleAccountOAuthClient = null;
+		this.bleCommunicationKeyCache = new Map();
+		const savedOAuthSessions = this.getSavedOAuth2Sessions();
+		const bleOAuthSessionIds = Object.keys(savedOAuthSessions || {}).filter((sessionId) => (
+			savedOAuthSessions[sessionId] && savedOAuthSessions[sessionId].configId === 'ble-account'
+		));
+		if (bleOAuthSessionIds.length > 0)
+		{
+			if (!this.homey.settings.get('bleAccountOAuthToken'))
+			{
+				const bleSession = savedOAuthSessions[bleOAuthSessionIds[0]];
+				if (bleSession && bleSession.token)
+				{
+					this.safeSetSetting('bleAccountOAuthToken', bleSession.token);
+				}
+			}
+			for (const sessionId of bleOAuthSessionIds)
+			{
+				delete savedOAuthSessions[sessionId];
+			}
+			this.safeSetSetting('OAuth2Sessions', savedOAuthSessions);
+		}
 		const hasOAuth2Session = Boolean(this.getFirstSavedOAuth2Client());
 		this.updateLog(`Authentication state at startup: legacy API token=${this.openToken ? 'present' : 'missing'}, secret=${this.openSecret ? 'present' : 'missing'}, OAuth2 session=${hasOAuth2Session ? 'available' : 'missing'}.`, 0, 'hub');
 
@@ -1628,13 +1650,16 @@ class MyApp extends OAuth2App
 			driverName: this.getDriverDisplayName({ manifest }, manifest.id),
 			connectivity: manifest.connectivity || [],
 		}));
+		const bleOptions = this.buildLogFilterOptions([
+			...devices.filter((device) => device.logSource === 'ble'),
+			...drivers.filter((driver) => driver.connectivity.includes('ble')),
+		]);
 		return {
 			...this.buildLogFilterOptions([...devices, ...drivers]),
 			bySource: {
-				ble: this.buildLogFilterOptions([
-					...devices.filter((device) => device.logSource === 'ble'),
-					...drivers.filter((driver) => driver.connectivity.includes('ble')),
-				]),
+				ble: bleOptions,
+				'ble-homey': bleOptions,
+				esp32: bleOptions,
 				hub: this.buildLogFilterOptions([
 					...devices.filter((device) => device.logSource === 'hub'),
 					...drivers.filter((driver) => driver.connectivity.includes('cloud')),
@@ -1923,6 +1948,13 @@ class MyApp extends OAuth2App
 			const temporaryDiagnosticsActive = this.isTemporaryDiagnosticsActive();
 			const effectiveLogLevel = temporaryDiagnosticsActive ? 2 : this.logLevel;
 			const logFilter = temporaryDiagnosticsActive ? 'all' : (this.homey.settings.get('logSource') || 'all');
+			if (logSource === 'ble' && BLEHubInterface.logSourceContext && BLEHubInterface.logSourceContext.getStore() === 'esp32')
+			{
+				logSource = 'esp32';
+			}
+			const sourceMatches = logFilter === 'all' || logFilter === logSource
+				|| (logFilter === 'ble' && logSource === 'esp32')
+				|| (logFilter === 'ble-homey' && logSource === 'ble');
 
 			if (!temporaryDiagnosticsActive && effectiveLogLevel !== 1 && errorLevel === 1)
 			{
@@ -1930,7 +1962,7 @@ class MyApp extends OAuth2App
 				return;
 			}
 
-			if (errorLevel === 0 || (errorLevel <= effectiveLogLevel && (logFilter === 'all' || logFilter === logSource) && (temporaryDiagnosticsActive || this.matchesLogDeviceFilter(message))))
+			if (errorLevel === 0 || (errorLevel <= effectiveLogLevel && sourceMatches && (temporaryDiagnosticsActive || this.matchesLogDeviceFilter(message))))
 			{
 				if (temporaryDiagnosticsActive)
 				{
@@ -2803,14 +2835,16 @@ class MyApp extends OAuth2App
 		try
 		{
 			const savedSessions = this.getSavedOAuth2Sessions();
-			if (!savedSessions || Object.keys(savedSessions).length === 0)
+			const sessionIds = Object.keys(savedSessions || {}).filter((sessionId) => (
+				savedSessions[sessionId] && savedSessions[sessionId].configId !== 'ble-account'
+			));
+			if (sessionIds.length === 0)
 			{
 				this.cachedFirstOAuth2Client = null;
 				this.cachedFirstOAuth2SessionId = null;
 				return null;
 			}
 
-			const sessionIds = Object.keys(savedSessions);
 			if (sessionIds && sessionIds.length > 0)
 			{
 				const firstSessionId = sessionIds[0];
@@ -2839,6 +2873,80 @@ class MyApp extends OAuth2App
 			this.updateLog(`Error getting first OAuth2 client: ${err.message}`, 0, 'hub');
 			return null;
 		}
+	}
+
+	createBLEAccountOAuthClient()
+	{
+		const savedToken = this.homey.settings.get('bleAccountOAuthToken');
+		const client = new SwitchBotOAuth2Client({
+			homey: this.homey,
+			token: SwitchBotOAuth2Client.TOKEN,
+			clientId: SwitchBotOAuth2Client.CLIENT_ID,
+			clientSecret: SwitchBotOAuth2Client.CLIENT_SECRET,
+			apiUrl: SwitchBotOAuth2Client.API_URL,
+			tokenUrl: SwitchBotOAuth2Client.TOKEN_URL,
+			authorizationUrl: SwitchBotOAuth2Client.AUTHORIZATION_URL,
+			redirectUrl: SwitchBotOAuth2Client.REDIRECT_URL,
+			scopes: ['api_login'],
+		});
+		client.on('save', () =>
+		{
+			const token = client.getToken();
+			this.safeSetSetting('bleAccountOAuthToken', token && token.toJSON ? token.toJSON() : token);
+		});
+		client.on('log', (...args) => this.log('[BLEAccountOAuth]', ...args));
+		client.on('error', (...args) => this.error('[BLEAccountOAuth]', ...args));
+		client.init();
+		if (savedToken)
+		{
+			const Token = SwitchBotOAuth2Client.TOKEN;
+			client.setToken({ token: new Token(savedToken) });
+		}
+		return client;
+	}
+
+	getFirstSavedBLEOAuth2Client()
+	{
+		const savedToken = this.homey.settings.get('bleAccountOAuthToken');
+		if (!savedToken)
+		{
+			return null;
+		}
+		if (!this.bleAccountOAuthClient)
+		{
+			this.bleAccountOAuthClient = this.createBLEAccountOAuthClient();
+		}
+		return this.bleAccountOAuthClient;
+	}
+
+	getBLEAccountOAuthStatus()
+	{
+		return { hasBLEOAuthSession: Boolean(this.homey.settings.get('bleAccountOAuthToken')) };
+	}
+
+	async getBLECommunicationKey(address)
+	{
+		const normalizedAddress = String(address || '').toLowerCase();
+		const cached = this.bleCommunicationKeyCache.get(normalizedAddress);
+		if (cached)
+		{
+			return cached;
+		}
+
+		const client = this.getFirstSavedBLEOAuth2Client();
+		if (!client)
+		{
+			throw new Error('Curtain 4 requires SwitchBot BLE account authorization in the app settings');
+		}
+
+		const key = await client.getDeviceCommunicationKey(normalizedAddress);
+		this.bleCommunicationKeyCache.set(normalizedAddress, key);
+		return key;
+	}
+
+	clearBLECommunicationKey(address)
+	{
+		this.bleCommunicationKeyCache.delete(String(address || '').toLowerCase());
 	}
 
 	async getHUBDevices()
@@ -2900,14 +3008,15 @@ class MyApp extends OAuth2App
 
 						throw (new Error(`No devices found: ${this.varToString(response)}`));
 					}
+					throw new Error('SwitchBot returned no HUB device data');
 				}
+				throw new Error('No SwitchBot HUB OAuth session available. Log in with the HUB account login or configure the legacy API token and secret.');
 			}
 			catch (err)
 			{
 				this.homey.app.updateLog(`getHUBDevices OAuth2 error: ${err.message}`, 0, 'hub');
+				throw err;
 			}
-
-			return response;
 		}
 	}
 
@@ -2923,23 +3032,29 @@ class MyApp extends OAuth2App
 		return this.hub.startScene(id);
 	}
 
-	async startSettingsOAuthLogin()
+	async startSettingsOAuthLogin(configId = 'default')
 	{
+		const logSource = configId === 'ble-account' ? 'ble' : 'hub';
+		const loginName = configId === 'ble-account' ? 'BLE' : 'HUB';
 		try
 		{
 			const flowId = `settings-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-			const sessionId = `settings-session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+			const existingClient = configId === 'ble-account' ? null : this.getFirstSavedOAuth2Client();
+			const sessionId = existingClient ? this.cachedFirstOAuth2SessionId
+				: `settings-session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-			const client = this.createOAuth2Client({
+			const client = configId === 'ble-account' ? null : (existingClient || this.createOAuth2Client({
 				sessionId,
 				configId: 'default',
-			});
+			}));
+			const bleAccountClient = configId === 'ble-account' ? this.createBLEAccountOAuthClient() : null;
+			const oauthClient = bleAccountClient || client;
 
-			const authorizationUrl = client.getAuthorizationUrl();
-			this.updateLog('OAuth authorization URL prepared', 0, 'hub');
+			const authorizationUrl = oauthClient.getAuthorizationUrl();
+			this.updateLog(`${loginName} OAuth authorization URL prepared`, 0, logSource);
 
 			const callback = await this.homey.cloud.createOAuth2Callback(authorizationUrl);
-			this.updateLog('OAuth callback created', 0, 'hub');
+			this.updateLog(`${loginName} OAuth callback created`, 0, logSource);
 
 			this.settingsOAuthFlows[flowId] = {
 				sessionId,
@@ -2950,7 +3065,7 @@ class MyApp extends OAuth2App
 			// Set up the 'url' event listener first (before Promise)
 			const urlPromise = new Promise((resolve) => {
 				callback.on('url', (url) => {
-					this.updateLog('OAuth callback URL received', 0, 'hub');
+					this.updateLog(`${loginName} OAuth callback URL received`, 0, logSource);
 					resolve(url);
 				});
 			});
@@ -2959,28 +3074,35 @@ class MyApp extends OAuth2App
 			callback.on('code', async (code) => {
 				try
 				{
-					this.updateLog(`OAuth code received: ${code.substring(0, 30)}...`, 0, 'hub');
-					this.updateLog(`About to call getTokenByCode with client redirectUrl property: ${client._redirectUrl || 'UNDEFINED'}`, 0, 'hub');
-					await client.getTokenByCode({ code });
+					this.updateLog(`${loginName} OAuth authorization code received; exchanging token`, 0, logSource);
+					await oauthClient.getTokenByCode({ code });
 
 					// Get session information for display
-					const session = await client.onGetOAuth2SessionInformation();
-					const token = client.getToken();
+					const session = await oauthClient.onGetOAuth2SessionInformation();
+					const token = oauthClient.getToken();
 					const { title } = session;
 
 					// Set the title and token on the client
-					client.setTitle({ title });
-					client.setToken({ token });
+					oauthClient.setTitle({ title });
+					oauthClient.setToken({ token });
 
-					// Save the client to persist the OAuth session
-					client.save();
+					if (bleAccountClient)
+					{
+						await this.homey.settings.set('bleAccountOAuthToken', token.toJSON());
+						this.bleAccountOAuthClient = bleAccountClient;
+					}
+					else
+					{
+						// Save the client to persist the OAuth session
+						oauthClient.save();
+					}
 
 					this.settingsOAuthFlows[flowId] = {
 						...this.settingsOAuthFlows[flowId],
 						status: 'authorized',
 					};
 
-					this.updateLog(`Settings OAuth login successful for user: ${title}`, 2, 'hub');
+					this.updateLog(`${loginName} OAuth login completed; token saved`, 0, logSource);
 				}
 				catch (err)
 				{
@@ -2989,7 +3111,7 @@ class MyApp extends OAuth2App
 						status: 'failed',
 						error: err.message,
 					};
-					this.updateLog(`Settings OAuth code exchange failed: ${err.message}`, 0, 'hub');
+					this.updateLog(`${loginName} OAuth login failed: ${err.message}`, 0, logSource);
 				}
 			});
 
@@ -3006,9 +3128,20 @@ class MyApp extends OAuth2App
 		}
 		catch (err)
 		{
-			this.updateLog(`startSettingsOAuthLogin error: ${err.message}`, 0, 'hub');
+			this.updateLog(`${loginName} startSettingsOAuthLogin error: ${err.message}`, 0, logSource);
 			throw err;
 		}
+	}
+
+	getSettingsOAuthFlowStatus(flowId)
+	{
+		const flow = typeof flowId === 'string' && this.settingsOAuthFlows
+			&& Object.prototype.hasOwnProperty.call(this.settingsOAuthFlows, flowId) && this.settingsOAuthFlows[flowId];
+		if (!flow)
+		{
+			throw new Error('Unknown OAuth login attempt. Please start login again.');
+		}
+		return { status: flow.status, error: flow.error };
 	}
 
 	async getScenes()

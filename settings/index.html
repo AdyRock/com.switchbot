@@ -147,6 +147,7 @@
 			</div>
 			<p class="detected-actions">
 				<button id="getDeviceLog" class="homey-button-small" data-i18n="settings.getDevices" title="settings.getDevices"></button>
+				<button id="hubAuthLogin" class="homey-button-small" data-i18n="settings.reauthorizeHub" title="settings.reauthorizeHub"></button>
 				<button id="clearDeviceLog" class="homey-button-small" data-i18n="settings.clear" title="settings.clear"></button>
 				<button id="sendDeviceLog" class="homey-button-small" data-i18n="settings.send" title="settings.send"></button>
 			</p>
@@ -246,6 +247,9 @@
 			</div>
 			<p class="ble-settings-hint" data-i18n="settings.bleAdvertisementsHint"></p>
 			<p id="bleAdvertisementsStatus" class="ble-settings-status"></p>
+			<p data-i18n="settings.bleOAuthDescription"></p>
+			<button id="bleAuthLogin" class="homey-button-small" type="button" data-i18n="settings.loginWithSwitchBot" title="settings.loginWithSwitchBot"></button>
+			<p id="bleOAuthStatus" class="ble-settings-status" role="status" aria-live="polite"></p>
 		</fieldset>
 	</div>
 
@@ -284,6 +288,8 @@
 					<select class="homey-form-select" id="logSource" title="settings.logSource" aria-label="settings.logSource">
 						<option value="all" data-i18n="settings.logSourceAll"></option>
 						<option value="ble" data-i18n="settings.logSourceBLE"></option>
+						<option value="ble-homey" data-i18n="settings.logSourceHomeyBLE"></option>
+						<option value="esp32" data-i18n="settings.logSourceESP32"></option>
 						<option value="hub" data-i18n="settings.logSourceHub"></option>
 					</select>
 				</div>
@@ -402,6 +408,7 @@
 		var sendInfoLogElement = document.getElementById('sendInfoLog');
 
 		var getDeviceLogElement = document.getElementById('getDeviceLog');
+		var hubAuthLoginElement = document.getElementById('hubAuthLogin');
 		var clearDeviceLogElement = document.getElementById('clearDeviceLog');
 		var sendDeviceLogElement = document.getElementById('sendDeviceLog');
 		var bleOnlyNoticeElement = document.getElementById('bleOnlyNotice');
@@ -866,21 +873,10 @@
 
 		function setOAuthUiState(hasOAuthSession)
 		{
-			if (hasOAuthSession)
-			{
-				getDeviceLogElement.style.display = 'inline-block';
-				clearDeviceLogElement.style.display = 'inline-block';
-				sendDeviceLogElement.style.display = 'inline-block';
-				bleOnlyNoticeElement.style.display = 'none';
-			}
-			else
-			{
-				getDeviceLogElement.style.display = 'none';
-				clearDeviceLogElement.style.display = 'none';
-				sendDeviceLogElement.style.display = 'none';
-				bleOnlyNoticeElement.style.display = 'block';
-			}
-
+			getDeviceLogElement.style.display = 'inline-block';
+			clearDeviceLogElement.style.display = 'inline-block';
+			sendDeviceLogElement.style.display = 'inline-block';
+			bleOnlyNoticeElement.style.display = modeBLEElement && modeBLEElement.checked ? 'block' : 'none';
 			updateGlobalAuthWarning(hasOAuthSession);
 		}
 
@@ -937,6 +933,8 @@
 
 		var bleAdvertisementsEnabledElement = document.getElementById('bleAdvertisementsEnabled');
 		var bleAdvertisementsStatusElement = document.getElementById('bleAdvertisementsStatus');
+		var bleAuthLoginElement = document.getElementById('bleAuthLogin');
+		var bleOAuthStatusElement = document.getElementById('bleOAuthStatus');
 
 		function refreshBLEAdvertisementSettings()
 		{
@@ -1715,7 +1713,7 @@
 				if (err)
 				{
 					console.error('OAuth check error:', err);
-					setOAuthUiState(false);
+					Homey.alert(err.message || String(err));
 					return;
 				}
 
@@ -1728,6 +1726,67 @@
 					setOAuthUiState(false);
 				}
 			});
+			checkBLEOAuthStatus(Homey);
+		}
+
+		function checkBLEOAuthStatus(Homey)
+		{
+			if (!bleOAuthStatusElement || (bleAuthLoginElement && bleAuthLoginElement.disabled)) return;
+			Homey.api('GET', '/checkBLEOAuthStatus/', {}, function (err, result)
+			{
+				if (bleAuthLoginElement && bleAuthLoginElement.disabled) return;
+				if (err)
+				{
+					console.error('BLE OAuth check error:', err);
+					bleOAuthStatusElement.textContent = translateSetting('settings.oauthStatusError', 'Unable to check SwitchBot account authorization.');
+					return;
+				}
+				bleOAuthStatusElement.textContent = result && result.hasBLEOAuthSession
+					? translateSetting('settings.bleOAuthAuthorized', 'SwitchBot BLE account authorization is available.')
+					: translateSetting('settings.bleOAuthMissing', 'Required for encrypted Curtain 4 commands.');
+			});
+		}
+
+		function watchSettingsOAuthFlow(Homey, flowId, onComplete)
+		{
+			if (!flowId)
+			{
+				onComplete(new Error(translateSetting('settings.oauthStatusError', 'Unable to check this login attempt. Please try again.')));
+				return;
+			}
+			let attempts = 0;
+			function checkFlow()
+			{
+				attempts++;
+				Homey.api('GET', '/getSettingsOAuthFlowStatus/?flowId=' + encodeURIComponent(flowId), {}, function (err, result)
+				{
+					if (err)
+					{
+						onComplete(err);
+					}
+					else if (result && result.status === 'authorized')
+					{
+						onComplete(null);
+					}
+					else if (result && result.status === 'failed')
+					{
+						onComplete(new Error(result.error || translateSetting('settings.oauthLoginStartError', 'SwitchBot login failed.')));
+					}
+					else if (!result || result.status !== 'pending')
+					{
+						onComplete(new Error(translateSetting('settings.oauthStatusError', 'Unable to check this login attempt. Please try again.')));
+					}
+					else if (attempts >= 60)
+					{
+						onComplete(new Error(translateSetting('settings.oauthLoginTimeout', 'Login has not completed after five minutes. Please try again.')));
+					}
+					else
+					{
+						setTimeout(checkFlow, 5000);
+					}
+				});
+			}
+			checkFlow();
 		}
 
 		function getSelectedText(selectElement)
@@ -1739,7 +1798,7 @@
 		function updateLogFilterIdentifierLabel()
 		{
 			const identifierOption = document.getElementById('logFilterIdentifierOption');
-			if (logSourceElement.value === 'ble')
+			if (['ble', 'ble-homey', 'esp32'].includes(logSourceElement.value))
 			{
 				identifierOption.textContent = translateSetting('settings.bleMac', 'BLE MAC');
 			}
@@ -2136,6 +2195,40 @@
 				});
 			}
 
+			if (bleAuthLoginElement)
+			{
+				bleAuthLoginElement.addEventListener('click', function ()
+				{
+					waitCursor(true);
+					bleAuthLoginElement.disabled = true;
+					bleOAuthStatusElement.textContent = t('settings.bleOAuthPending', 'Waiting for SwitchBot BLE account login to complete...');
+					Homey.api('GET', '/startBLEOAuth2Flow/', {}, function (err, result)
+					{
+						waitCursor(false);
+						if (err || !result || !result.authUrl)
+						{
+							bleAuthLoginElement.disabled = false;
+							const message = (err && (err.message || String(err))) || (result && result.error)
+								|| t('settings.oauthLoginStartError', 'Error initiating login. Please try again.');
+							bleOAuthStatusElement.textContent = message;
+							Homey.alert(message);
+							return;
+						}
+
+						Homey.openURL(result.authUrl);
+						Homey.alert(t('settings.bleOAuthOpened', 'Complete SwitchBot login in the browser. Return here afterward; Curtain 4 commands will use this authorization.'));
+						watchSettingsOAuthFlow(Homey, result.flowId, function (loginErr)
+						{
+							bleAuthLoginElement.disabled = false;
+							const message = loginErr ? (loginErr.message || String(loginErr))
+								: t('settings.bleOAuthAuthorized', 'SwitchBot BLE account authorization is available.');
+							bleOAuthStatusElement.textContent = message;
+							Homey.alert(message);
+						});
+					});
+				});
+			}
+
 			if (clearAllBLEDevicesElement)
 			{
 				clearAllBLEDevicesElement.addEventListener('click', function ()
@@ -2232,7 +2325,7 @@
 				}
 			});
 
-			globalAuthLoginElement.addEventListener('click', function ()
+			function startHubOAuthLogin()
 			{
 				waitCursor(true);
 				Homey.api('GET', '/startOAuth2Flow/', {}, function (err, result)
@@ -2251,25 +2344,21 @@
 					// After user completes OAuth, check status periodically
 					Homey.alert(t('settings.oauthLoginOpened', 'A browser window has opened with the SwitchBot login page. After login, return here. The Get HUB devices button will be available once authenticated.'));
 
-					// Give user time to complete OAuth, then start checking
-					setTimeout(() => {
-						checkOAuthStatus(Homey);
-					}, 3000);
-
-					// Keep checking every 5 seconds for up to 5 minutes
-					const maxAttempts = 60;
-					let attempts = 0;
-					const checkInterval = setInterval(() => {
-						attempts++;
-						if (attempts >= maxAttempts)
+					watchSettingsOAuthFlow(Homey, result.flowId, function (loginErr)
+					{
+						if (loginErr)
 						{
-							clearInterval(checkInterval);
+							Homey.alert(loginErr.message || String(loginErr));
 							return;
 						}
 						checkOAuthStatus(Homey);
-					}, 5000);
+						Homey.alert(t('settings.hubOAuthAuthorized', 'SwitchBot HUB account login completed. You can now get HUB devices.'));
+					});
 				});
-			});
+			}
+
+			globalAuthLoginElement.addEventListener('click', startHubOAuthLogin);
+			hubAuthLoginElement.addEventListener('click', startHubOAuthLogin);
 
 			globalAuthLegacyElement.addEventListener('click', function ()
 			{
@@ -2289,33 +2378,28 @@
 
 			getDeviceLogElement.addEventListener('click', function (e)
 			{
-				// Check OAuth status first
-				Homey.api('GET', '/checkOAuthStatus/', {}, function (err, result)
-				{
-					if (err || (result && !result.hasOAuthSession))
+				waitCursor(true);
+				Homey.api('GET', '/getDetect/',
 					{
-						Homey.alert(t('settings.oauthLoginRequiredFirst', 'Please log in with your SwitchBot account first by clicking the Login with SwitchBot Account button.'));
-						globalAuthWarningElement.style.display = 'block';
+						notify: true,
+						hubDevices: true
+					}, function (err, result)
+				{
+					waitCursor(false);
+					if (!err && result && result.success === true && typeof result.devices === 'string')
+					{
+						detectedDevicesElement.value = result.devices;
 						return;
 					}
-
-					waitCursor(true);
-					Homey.api('GET', '/getDetect/',
-						{
-							notify: true,
-							hubDevices: true
-						}, function (err, result)
+					if (!err && typeof result === 'string' && result !== 'undefined')
 					{
-						if (err)
-						{
-							Homey.alert(err);
-						}
-						else
-						{
-							detectedDevicesElement.value = result;
-						}
-						waitCursor(false);
-					});
+						detectedDevicesElement.value = result;
+						return;
+					}
+					const message = err ? (err.message || String(err))
+						: ((result && result.error) || t('settings.hubDeviceListMissing', 'No HUB device list received. Check the app log.'));
+					detectedDevicesElement.value = message;
+					Homey.alert(message);
 				});
 			});
 

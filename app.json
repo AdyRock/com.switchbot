@@ -619,6 +619,18 @@
       "method": "get",
       "path": "/checkOAuthStatus/"
     },
+    "checkBLEOAuthStatus": {
+      "method": "get",
+      "path": "/checkBLEOAuthStatus/"
+    },
+    "getSettingsOAuthFlowStatus": {
+      "method": "get",
+      "path": "/getSettingsOAuthFlowStatus/"
+    },
+    "startBLEOAuth2Flow": {
+      "method": "get",
+      "path": "/startBLEOAuth2Flow/"
+    },
     "startOAuth2Flow": {
       "method": "get",
       "path": "/startOAuth2Flow/"

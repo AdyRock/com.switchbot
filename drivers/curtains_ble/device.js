@@ -3,6 +3,14 @@
 'use strict';
 
 const Homey = require('homey');
+const {
+	advanceSession,
+	buildEncryptedCommand,
+	buildSessionRequest,
+	isAcceptedResponse,
+	parseSessionReply,
+	verifyResponseAuthentication,
+} = require('../../lib/switchbot_ble_encryption');
 
 class CurtainsBLEDevice extends Homey.Device
 {
@@ -214,7 +222,7 @@ class CurtainsBLEDevice extends Homey.Device
 	 * ---------------------------------------------------------------- */
 	async runToPos(percent, mode = 0xff)
 	{
-		this.homey.app.updateLog(`COMMAND: Setting curtain to:${percent}`, 'ble');
+		this.homey.app.updateLog(`COMMAND: Setting curtain to:${percent}`, 2, 'ble');
 		this.setCapabilityValue('position', null).catch(this.error);
 		return this._operateCurtain([0x57, 0x0f, 0x45, 0x01, 0x05, mode, percent]);
 	}
@@ -228,7 +236,9 @@ class CurtainsBLEDevice extends Homey.Device
 		}
 		this.sendingCommand = true;
 
-		if (this.homey.app.BLEHub)
+		const deviceData = this.getData();
+		const encrypted = deviceData.modelName === 'WoCurtain4';
+		if (this.homey.app.BLEHub && !encrypted)
 		{
 			const dd = this.getData();
 			if (await this.homey.app.BLEHub.sendBLEHubCommand(dd.address, bytes, this.bestHub))
@@ -254,7 +264,7 @@ class CurtainsBLEDevice extends Homey.Device
 				if (response === true)
 				{
 					this.homey.app.bleBusy = false;
-					this.homey.app.updateLog(`Command complete for ${name}`, 'ble');
+					this.homey.app.updateLog(`Command complete for ${name}`, 2, 'ble');
 					this.sendingCommand = false;
 					return;
 				}
@@ -268,7 +278,7 @@ class CurtainsBLEDevice extends Homey.Device
 
 			if (loops > 0)
 			{
-				this.homey.app.updateLog(`Retry command (${4 - loops} of 3) for ${name} in 5 seconds`, 'ble');
+				this.homey.app.updateLog(`Retry command (${4 - loops} of 3) for ${name} in 5 seconds`, 2, 'ble');
 				await this.homey.app.Delay(5000);
 			}
 		}
@@ -288,7 +298,7 @@ class CurtainsBLEDevice extends Homey.Device
 
 		try
 		{
-			this.homey.app.updateLog(`Looking for BLE device: ${name}`, 'ble');
+			this.homey.app.updateLog(`Looking for BLE device: ${name}`, 2, 'ble');
 
 			const dd = this.getData();
 			const bleAdvertisement = await this.homey.ble.find(dd.id);
@@ -298,52 +308,135 @@ class CurtainsBLEDevice extends Homey.Device
 				return false;
 			}
 
-			this.homey.app.updateLog(`Connecting to BLE device: ${name}`, 'ble');
+			this.homey.app.updateLog(`Connecting to BLE device: ${name}`, 2, 'ble');
 			const blePeripheral = await bleAdvertisement.connect();
 
-			this.homey.app.updateLog(`BLE device ${name} connected`, 'ble');
+			this.homey.app.updateLog(`BLE device ${name} connected`, 2, 'ble');
 
 			const reqBuf = Buffer.from(bytes);
 			try
 			{
-				this.homey.app.updateLog(`Getting service for ${name}`, 'ble');
+				this.homey.app.updateLog(`Getting service for ${name}`, 2, 'ble');
 				const bleService = await blePeripheral.getService('cba20d00224d11e69fb80002a5d5c51b');
 
-				this.homey.app.updateLog(`Getting write characteristic for ${name}`, 'ble');
+				this.homey.app.updateLog(`Getting write characteristic for ${name}`, 2, 'ble');
 				const bleCharacteristic = await bleService.getCharacteristic('cba20002224d11e69fb80002a5d5c51b');
+				const encrypted = dd.modelName === 'WoCurtain4';
 
-				if (parseInt(this.homey.version, 10) >= 6)
+				if (encrypted || (parseInt(this.homey.version, 10) >= 6))
 				{
-					this.homey.app.updateLog(`Getting notify characteristic for ${name}`, 'ble');
+					this.homey.app.updateLog(`Getting notify characteristic for ${name}`, 2, 'ble');
 					const bleNotifyCharacteristic = await bleService.getCharacteristic('cba20003224d11e69fb80002a5d5c51b');
 
 					try
 					{
+						let replyResolve = null;
+						let replyTimer = null;
 						await bleNotifyCharacteristic.subscribeToNotifications((data) =>
 						{
-							sending = false;
-							this.homey.app.updateLog(`received notification for ${name}: ${this.homey.app.varToString(data)}`, 'ble');
+							this.homey.app.updateLog(`received notification for ${name}: ${this.homey.app.varToString(data)}`, 3, 'ble');
+							if (replyResolve)
+							{
+								const resolve = replyResolve;
+								replyResolve = null;
+								if (replyTimer)
+								{
+									this.homey.clearTimeout(replyTimer);
+									replyTimer = null;
+								}
+								resolve(Buffer.from(data));
+							}
+							else if (!encrypted)
+							{
+								sending = false;
+							}
 						});
+
+						const exchange = async (frame) =>
+						{
+							const replyPromise = new Promise((resolve, reject) =>
+							{
+								replyResolve = resolve;
+								replyTimer = this.homey.setTimeout(() =>
+								{
+									replyResolve = null;
+									replyTimer = null;
+									reject(new Error(`BLE reply timeout for ${name}`));
+								}, 5000);
+							});
+							try
+							{
+								await bleCharacteristic.write(frame);
+								return await replyPromise;
+							}
+							catch (err)
+							{
+								replyResolve = null;
+								if (replyTimer)
+								{
+									this.homey.clearTimeout(replyTimer);
+									replyTimer = null;
+								}
+								throw err;
+							}
+						};
+
+						if (encrypted)
+						{
+							const communicationKey = await this.homey.app.getBLECommunicationKey(dd.address);
+							const sessionReply = await exchange(buildSessionRequest(communicationKey.keyId));
+							const session = parseSessionReply(sessionReply);
+							const encryptedFrame = buildEncryptedCommand(
+								communicationKey.keyId,
+								communicationKey.encryptionKey,
+								session,
+								reqBuf,
+							);
+							this.homey.app.updateLog(`Sending encrypted ${session.mode.toUpperCase()} command via Homey BLE for ${name}`, 2, 'ble');
+							const commandReply = await exchange(encryptedFrame);
+							if (session.mode === 'gcm')
+							{
+								verifyResponseAuthentication(communicationKey.encryptionKey, session, commandReply);
+							}
+							advanceSession(session);
+							if (!isAcceptedResponse(commandReply))
+							{
+								throw new Error(`Curtain 4 rejected the command for ${name}`);
+							}
+							this.homey.app.updateLog(`Curtain 4 encrypted command accepted for ${name} (${session.mode === 'gcm' ? '2-byte GCM response tag verified' : 'CTR response status only; no authentication tag'})`, 2, 'ble');
+							sending = false;
+						}
 					}
 					catch (err)
 					{
 						this.homey.app.updateLog(`subscribeToNotifications: ${name}: ${err.message}`, 0, 'ble');
+						if (encrypted)
+						{
+							throw err;
+						}
 					}
 				}
 
-				this.homey.app.updateLog(`Writing data to ${name}`, 'ble');
-				await bleCharacteristic.write(reqBuf);
+				if (!encrypted)
+				{
+					this.homey.app.updateLog(`Writing unencrypted data to ${name}`, 2, 'ble');
+					await bleCharacteristic.write(reqBuf);
+				}
 			}
 			catch (err)
 			{
 				this.homey.app.updateLog(`Catch 2: ${name}: ${err.message}`, 0, 'ble');
+				if (dd.modelName === 'WoCurtain4')
+				{
+					this.homey.app.clearBLECommunicationKey(dd.address);
+				}
 				sending = false;
 				return err;
 				// throw(err);
 			}
 			finally
 			{
-				this.homey.app.updateLog(`Finally 2: ${name}`, 'ble');
+				this.homey.app.updateLog(`Finally 2: ${name}`, 3, 'ble');
 				let retries = 6;
 				while (sending && (retries-- > 0))
 				{
@@ -351,7 +444,7 @@ class CurtainsBLEDevice extends Homey.Device
 				}
 
 				await blePeripheral.disconnect();
-				this.homey.app.updateLog(`Disconnected: ${name}`, 'ble');
+				this.homey.app.updateLog(`Disconnected: ${name}`, 2, 'ble');
 			}
 		}
 		catch (err)
@@ -361,7 +454,7 @@ class CurtainsBLEDevice extends Homey.Device
 		}
 		finally
 		{
-			this.homey.app.updateLog(`finally 1: ${name}`, 'ble');
+			this.homey.app.updateLog(`finally 1: ${name}`, 3, 'ble');
 		}
 
 		return true;

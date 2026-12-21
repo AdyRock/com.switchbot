@@ -135,7 +135,7 @@ assert.equal(unpairedOptions.identifier.length, 0);
 for (const driver of manifest.drivers)
 {
 	assert.equal(unpairedOptions.deviceType.filter((option) => option.value === driver.id).length, 1);
-	for (const [connectivity, source] of [['ble', 'ble'], ['cloud', 'hub']])
+	for (const [connectivity, source] of [['ble', 'ble'], ['ble', 'ble-homey'], ['ble', 'esp32'], ['cloud', 'hub']])
 	{
 		const count = unpairedOptions.bySource[source].deviceType.filter((option) => option.value === driver.id).length;
 		assert.equal(count, driver.connectivity.includes(connectivity) ? 1 : 0, driver.id);

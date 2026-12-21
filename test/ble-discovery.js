@@ -189,6 +189,26 @@ async function run()
 	assert.equal(parsedCurtain4.serviceData.model, 'c');
 	assert.equal(parsedCurtain4.serviceData.modelName, 'WoCurtain4');
 
+	const parsedCurtain4Track = rawParser.parse({
+		address: 'b0:e9:fe:88:b1:c9',
+		uuid: 'b0e9fe88b1c9',
+		id: 'b0e9fe88b1c9',
+		rssi: -57,
+		manufacturerData: Buffer.from([
+			0x69, 0x09, 0xb0, 0xe9, 0xfe, 0x88, 0xb1, 0xc9,
+			0x1b, 0x0b, 0x10, 0x12, 0x05, 0x20, 0x47, 0xb5,
+		]),
+		serviceData: [{
+			uuid: 'fd3d',
+			data: Buffer.from([0x00, 0x20, 0x47, 0x00, 0x10, 0xc8, 0xe0]),
+		}],
+	});
+	assert.equal(parsedCurtain4Track.serviceData.model, 'c');
+	assert.equal(parsedCurtain4Track.serviceData.modelName, 'WoCurtain4');
+	assert.equal(parsedCurtain4Track.serviceData.encrypted, true);
+	assert.equal(parsedCurtain4Track.serviceData.position, 16);
+	assert.equal(parsedCurtain4Track.serviceData.battery, 71);
+
 	process.stdout.write('PASS BLE discovery gating, startup, device changes, pairing, Scan Now, and scan failure\n');
 }
 

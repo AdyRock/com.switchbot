@@ -293,6 +293,7 @@ class BLEDriver extends Homey.Driver
 
 		const model = buf.slice(0, 1).toString('utf8');
 		let sd = null;
+		const isCurtain4 = (model === '\0') && this._isCurtain4ProductId(buf);
 
 		// Log the data with bytes grouped to avoid null join errors on empty buffers.
 		const serviceHex = (buf.toString('hex').match(/.{1,2}/g) || []).join(' ');
@@ -308,6 +309,10 @@ class BLEDriver extends Homey.Driver
 		else if ((model === 'T') || (model === 'i'))
 		{ // WoSensorTH
 			sd = this._parseServiceDataForWoSensorTH(buf);
+		}
+		else if (isCurtain4)
+		{ // WoCurtain4 with a four-byte product identifier
+			sd = this._parseServiceDataForWoCurtain4(buf, manufacturerData);
 		}
 		else if ((model === 'c') || (model === '{') || (model === '|'))
 		{ // WoCurtain
@@ -520,6 +525,50 @@ class BLEDriver extends Homey.Driver
 		};
 
 		return data;
+	}
+
+	_isCurtain4ProductId(buf)
+	{
+		for (let offset = Math.max(1, buf.length - 5); offset <= buf.length - 4; offset++)
+		{
+			if (((buf[offset] & 0xfe) === 0)
+				&& (buf[offset + 1] === 0x10)
+				&& (buf[offset + 2] === 0xc8)
+				&& (buf[offset + 3] === 0xe0))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	_parseServiceDataForWoCurtain4(serviceData, manufacturerData)
+	{
+		if (!manufacturerData || manufacturerData.length < 14)
+		{
+			return null;
+		}
+
+		const companyPrefixLength = ((manufacturerData[0] === 0x69) && (manufacturerData[1] === 0x09)) ? 2 : 0;
+		const data = manufacturerData.subarray(companyPrefixLength);
+		if (data.length < 12)
+		{
+			return null;
+		}
+
+		return {
+			model: 'c',
+			modelName: 'WoCurtain4',
+			encrypted: (serviceData[1] & 0b00100000) !== 0,
+			pairing: (serviceData[3] & 0b00000001) !== 0,
+			calibration: (data[7] & 0b00000001) !== 0,
+			position: data[8] & 0b01111111,
+			moving: (data[8] & 0b10000000) !== 0,
+			chainLength: data[9] & 0b00001111,
+			battery: data[12] & 0b01111111,
+			extendedBatteryInstalled: data.length > 13 ? (data[13] & 0b10000000) !== 0 : null,
+		};
 	}
 
 	_parseServiceDataForWoPresence(buf)

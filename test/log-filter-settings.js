@@ -55,15 +55,15 @@ class Element
 	}
 }
 
-function render(options, selectedValue)
+function render(options, selectedValue, source = 'hub')
 {
 	const select = new Element('select');
 	const list = new Element('div');
 	const context = {
 		document: { createElement: (tag) => new Element(tag) },
 		logFilterTypeElement: { value: 'deviceType' },
-		logSourceElement: { value: 'hub' },
-		logFilterOptions: { bySource: { hub: { deviceType: options } } },
+		logSourceElement: { value: source },
+		logFilterOptions: { bySource: { [source]: { deviceType: options } } },
 		logFilterValueElement: select,
 		logFilterValueListElement: list,
 		updateLogFilterIdentifierLabel: () => {},
@@ -107,6 +107,13 @@ const sharedLegacy = render([
 assert.equal(sharedLegacy.select.value, 'Shared');
 assert.equal(sharedLegacy.list.children.length, 2);
 assert.ok(sharedLegacy.list.children.every((item) => !item.classes.has('selected')));
+
+for (const source of ['ble-homey', 'esp32'])
+{
+	const ble = render([{ value: 'curtains_ble', label: 'Curtains (BLE)', driverId: 'curtains_ble' }], 'curtains_ble', source);
+	assert.equal(ble.select.value, 'curtains_ble');
+	assert.ok(ble.list.children[0].classes.has('selected'));
+}
 
 // eslint-disable-next-line no-console
 console.log('Log filter settings tests passed');

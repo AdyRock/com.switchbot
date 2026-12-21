@@ -15,16 +15,26 @@ module.exports = {
 	{
 		try
 		{
-			homey.app.detectedDevices = homey.app.varToString(await homey.app.getHUBDevices());
+			const devices = await homey.app.getHUBDevices();
+			if (!devices)
+			{
+				throw new Error('SwitchBot returned no HUB device data');
+			}
+			const deviceLog = await homey.app.varToString(devices);
+			if (typeof deviceLog !== 'string')
+			{
+				throw new Error('Unable to format the HUB device list');
+			}
+			homey.app.detectedDevices = deviceLog;
+			return { success: true, devices: deviceLog };
 		}
 		catch (err)
 		{
-			if (!homey.app.detectedDevices)
-			{
-				homey.app.detectedDevices = err.message;
-			}
+			const message = err.message || String(err);
+			homey.app.updateLog(`HUB device list request failed: ${message}`, 0, 'hub');
+			homey.app.detectedDevices = message;
+			return { success: false, error: message };
 		}
-		return homey.app.detectedDevices;
 	},
 	async getBLEStatistics({ homey, query })
 	{
@@ -112,27 +122,44 @@ module.exports = {
 	},
 	async checkOAuthStatus({ homey, query })
 	{
-		try
-		{
-			const savedSessions = homey.app.getSavedOAuth2Sessions();
-			// getSavedOAuth2Sessions returns an object of sessions by sessionId
-			const hasSession = savedSessions && Object.keys(savedSessions).length > 0;
-			return {
-				hasOAuthSession: hasSession,
-			};
-		}
-		catch (err)
-		{
-			return {
-				hasOAuthSession: false,
-			};
-		}
+		const savedSessions = await homey.app.getSavedOAuth2Sessions();
+		const hasSession = Object.values(savedSessions || {}).some((session) => (
+			session && session.configId !== 'ble-account'
+		));
+		return { hasOAuthSession: hasSession };
+	},
+	async checkBLEOAuthStatus({ homey, query })
+	{
+		return homey.app.getBLEAccountOAuthStatus();
+	},
+	async getSettingsOAuthFlowStatus({ homey, query })
+	{
+		return homey.app.getSettingsOAuthFlowStatus(query.flowId);
 	},
 	async startOAuth2Flow({ homey, query })
 	{
 		try
 		{
 			const { authUrl, flowId } = await homey.app.startSettingsOAuthLogin();
+			return {
+				authUrl,
+				flowId,
+				success: true,
+			};
+		}
+		catch (err)
+		{
+			return {
+				success: false,
+				error: err.message,
+			};
+		}
+	},
+	async startBLEOAuth2Flow({ homey, query })
+	{
+		try
+		{
+			const { authUrl, flowId } = await homey.app.startSettingsOAuthLogin('ble-account');
 			return {
 				authUrl,
 				flowId,
