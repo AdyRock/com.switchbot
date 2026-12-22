@@ -1629,5 +1629,8 @@
 	},
 	"2.0.111": {
 		"en": "Added experimental BLE drivers for Lock, Lock Pro, Lock Ultra, Lock Ultra Max and Lock Vision Pro, including Lock, Unlock and Deadbolt actions. Added encrypted Curtain 4 and lock control through Homey BLE or an updated ESP32 BLE hub, with a separate SwitchBot account login for BLE key retrieval. Improved BLE discovery, account and command error reporting, HUB account reauthorization and Homey/ESP32 log filtering. Added a Video Doorbell pressed Flow trigger and changed its alarm reset to five seconds. Lock models and Deadbolt behavior require further hardware testing."
+	},
+	"2.0.112": {
+		"en": "Reduced BLE lock command delay by using a recently seen ESP32 hub directly when available."
 	}
 }

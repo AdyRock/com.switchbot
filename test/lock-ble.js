@@ -246,6 +246,31 @@ async function run()
 	const unknownModel = deviceFixture({ name: 'Unknown' });
 	await assert.rejects(unknownModel.device.onCapabilityDeadbolt(), /Unsupported BLE lock model/);
 	assert.equal(unknownModel.writes.length, 0);
+	const preference = deviceFixture(MODELS[3]);
+	await preference.device.onInit();
+	const preferredEvent = parser.parse(advertisement(MODELS[3]));
+	preferredEvent.hubMAC = 'preferred';
+	await preference.device.syncBLEEvents([preferredEvent]);
+	let preferredDirectly;
+	preference.device.homey.app.BLEHub.sendEncryptedBLEHubCommand = async (address, command, key, statuses, hub, direct) =>
+	{
+		assert.equal(hub, 'preferred');
+		preferredDirectly = direct;
+		return true;
+	};
+	await preference.device.onCapabilityUnlock();
+	assert.equal(preferredDirectly, true, 'recent hub sighting skips lookup');
+	preference.device.bestHubSeenAt = Date.now() - 120001;
+	await preference.device.onCapabilityUnlock();
+	assert.equal(preferredDirectly, false, 'stale hub sighting requires lookup');
+	preference.device.homey.app.BLEHub.getBLEHubDevice = async () => preferredEvent;
+	preference.device.homey.app.markBLEPollServiceData = () => {};
+	await preference.device.getDeviceValues();
+	await preference.device.onCapabilityUnlock();
+	assert.equal(preferredDirectly, false, 'a polled hub cache entry must not refresh sighting age');
+	const alternateEvent = { ...preferredEvent, hubMAC: 'alternate', rssi: -80 };
+	await preference.device.syncBLEEvents([alternateEvent]);
+	assert.equal(preference.device.bestHub, 'alternate', 'a new sighting replaces a stale stronger hub');
 	const esp32 = deviceFixture(MODELS[0]);
 	let relayCalls = 0;
 	esp32.device.homey.app.BLEHub.sendEncryptedBLEHubCommand = async (address, command, key, statuses) =>

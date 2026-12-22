@@ -5,7 +5,7 @@ const { createCipheriv, createDecipheriv } = require('crypto');
 const http = require('http');
 const BLEHubInterface = require('../lib/ble_hub_interface');
 
-async function exercise(mode, behavior = 'ok')
+async function exercise(mode, behavior = 'ok', routing = 'lookup')
 {
 	const hub = Object.create(BLEHubInterface.prototype);
 	const writes = [];
@@ -17,15 +17,28 @@ async function exercise(mode, behavior = 'ok')
 	let state = 'queued';
 	let reply = [];
 	let id = null;
+	let lookups = 0;
 	hub.homey = { app: { updateLog: (message) => logs.push(message), Delay: async () => {} } };
 	hub.BLEHubs = [
 		{ mac: 'weak', address: 'weak-ip', lastSeen: Date.now() },
 		{ mac: 'strong', address: 'strong-ip', lastSeen: Date.now() },
 	];
-	hub.GetBLEHubURL = async (path, ip) => ({ address, rssi: ip === 'strong-ip' ? -40 : -80 });
+	if (routing === 'unavailable') hub.BLEHubs[0].lastSeen = Date.now() - 120001;
+	hub.GetBLEHubURL = async (path, ip) =>
+	{
+		lookups++;
+		return { address, rssi: ip === 'strong-ip' ? -40 : -80 };
+	};
 	hub.relayRequest = async (ip, method, path, body) =>
 	{
-		assert.equal(ip, 'strong-ip', 'must use one hub with the strongest signal');
+		if (routing === 'missing' && ip === 'weak-ip')
+		{
+			assert.equal(body.action, 'start');
+			const err = new Error('not found');
+			err.statusCode = 404;
+			throw err;
+		}
+		assert.equal(ip, routing === 'direct' ? 'weak-ip' : 'strong-ip');
 		if (method === 'GET')
 		{
 			assert.ok(path.endsWith(id));
@@ -36,6 +49,7 @@ async function exercise(mode, behavior = 'ok')
 		assert.ok(!JSON.stringify(body).includes(key.encryptionKey), 'communication key must remain on Homey');
 		if (body.action === 'start')
 		{
+			if (behavior === 'start-failure') throw new Error('start response lost');
 			id = body.id;
 			assert.match(id, /^[0-9a-f]{32}$/);
 			assert.equal(Buffer.from(body.data).toString('hex'), `570000000f2103${key.keyId}`);
@@ -61,13 +75,18 @@ async function exercise(mode, behavior = 'ok')
 		else assert.equal(body.action, 'close');
 		return undefined;
 	};
-	if (behavior === 'tamper') await assert.rejects(hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6]), /authentication failed/);
-	else if (behavior === 'rejected') await assert.rejects(hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6]), /rejected/);
-	else if (behavior === 'write-failure') await assert.rejects(hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6]), /network failure/);
-	else if (behavior === 'bad-status') await assert.rejects(hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6]), /Unexpected ESP32 encrypted relay state/);
-	else assert.equal(await hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6]), true);
-	assert.equal(writes.filter((write) => write.action === 'command').length, behavior === 'bad-status' ? 0 : 1, 'never retry a physical command');
-	assert.equal(writes[writes.length - 1].action, 'close');
+	const send = () => hub.sendEncryptedBLEHubCommand(address, command, key, [1, 6], 'weak', routing !== 'lookup');
+	if (behavior === 'tamper') await assert.rejects(send(), /authentication failed/);
+	else if (behavior === 'rejected') await assert.rejects(send(), /rejected/);
+	else if (behavior === 'write-failure') await assert.rejects(send(), /network failure/);
+	else if (behavior === 'start-failure') await assert.rejects(send(), /start response lost/);
+	else if (behavior === 'bad-status') await assert.rejects(send(), /Unexpected ESP32 encrypted relay state/);
+	else assert.equal(await send(), true);
+	assert.equal(writes.filter((write) => write.action === 'command').length, ['bad-status', 'start-failure'].includes(behavior) ? 0 : 1, 'never retry a physical command');
+	if (behavior !== 'start-failure') assert.equal(writes[writes.length - 1].action, 'close');
+	if (routing === 'direct') assert.equal(lookups, 0, 'recent preferred hub skips device lookups');
+	if (routing === 'missing' || routing === 'unavailable') assert.equal(lookups, 1, 'unavailable preferred hub falls back to another hub');
+	if (behavior === 'ok') assert.ok(logs.some((message) => message.includes(routing === 'direct' ? '(preferred hub)' : '(hub lookup)')));
 	assert.ok(!logs.join('\n').includes(key.encryptionKey));
 }
 
@@ -79,9 +98,27 @@ async function run()
 	await exercise('gcm', 'rejected');
 	await exercise('gcm', 'write-failure');
 	await exercise('gcm', 'bad-status');
+	await exercise('gcm', 'ok', 'direct');
+	await exercise('gcm', 'ok', 'missing');
+	await exercise('gcm', 'ok', 'unavailable');
+	await exercise('gcm', 'start-failure', 'direct');
+	await exercise('gcm', 'write-failure', 'direct');
 	const hub = Object.create(BLEHubInterface.prototype);
 	hub.BLEHubs = [];
 	assert.equal(await hub.sendEncryptedBLEHubCommand('aa', [], {}, [1]), false);
+	const missingHub = Object.create(BLEHubInterface.prototype);
+	missingHub.homey = { app: { updateLog: () => {} } };
+	missingHub.BLEHubs = [{ mac: 'preferred', address: 'preferred-ip', lastSeen: Date.now() }];
+	let starts = 0;
+	missingHub.relayRequest = async () =>
+	{
+		starts++;
+		const err = new Error('not found');
+		err.statusCode = 404;
+		throw err;
+	};
+	assert.equal(await missingHub.sendEncryptedBLEHubCommand('aa', [], { keyId: '23' }, [1], 'preferred', true), false);
+	assert.equal(starts, 1, 'an explicitly rejected start with no alternative returns without retrying');
 	const server = http.createServer((request, response) =>
 	{
 		const chunks = [];
