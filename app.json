@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "com.switchbot",
-  "version": "2.0.110",
+  "version": "2.0.111",
   "compatibility": ">=12.2.0",
   "platforms": [
     "local",
@@ -2387,6 +2387,34 @@
         "id": "video_doorbell_human_detected"
       },
       {
+        "title": {
+          "en": "Doorbell was pressed",
+          "no": "Ringeklokke ble trykket",
+          "nl": "De deurbel ging",
+          "da": "Dørklokken blev trykket",
+          "de": "Die Türklingel wurde gedrückt",
+          "es": "Se pulsó el timbre",
+          "fr": "La sonnette a été pressée",
+          "it": "Il campanello è stato premuto",
+          "sv": "Dörrklockan trycktes",
+          "pl": "Dzwonek został naciśnięty",
+          "ru": "Нажата дверная кнопка",
+          "ko": "초인종이 눌림"
+        },
+        "platforms": [
+          "local",
+          "cloud"
+        ],
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=video_doorbell"
+          }
+        ],
+        "id": "video_doorbell_pressed"
+      },
+      {
         "platforms": [
           "local",
           "cloud"
@@ -3074,7 +3102,7 @@
           {
             "name": "device",
             "type": "device",
-            "filter": "driver_id=lock_ultra_hub|lock_pro_matter_hub"
+            "filter": "driver_id=lock_ultra_hub|lock_pro_matter_hub|lock_ble|lock_pro_ble|lock_ultra_ble|lock_ultra_max_ble|lock_vision_pro_ble"
           }
         ],
         "platforms": [
@@ -3284,7 +3312,7 @@
           {
             "name": "device",
             "type": "device",
-            "filter": "driver_id=lock_ultra_hub|lock_vision_pro_hub|lock_pro_matter_hub"
+            "filter": "driver_id=lock_ultra_hub|lock_vision_pro_hub|lock_pro_matter_hub|lock_ble|lock_pro_ble|lock_ultra_ble|lock_ultra_max_ble|lock_vision_pro_ble"
           }
         ],
         "platforms": [
@@ -5330,7 +5358,7 @@
           {
             "name": "device",
             "type": "device",
-            "filter": "driver_id=lock_ultra_hub|lock_vision_pro_hub|lock_pro_matter_hub"
+            "filter": "driver_id=lock_ultra_hub|lock_vision_pro_hub|lock_pro_matter_hub|lock_ble|lock_pro_ble|lock_ultra_ble|lock_ultra_max_ble|lock_vision_pro_ble"
           }
         ],
         "platforms": [
@@ -9704,6 +9732,71 @@
     },
     {
       "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "ble"
+      ],
+      "class": "lock",
+      "capabilities": [
+        "lock",
+        "unlock",
+        "deadbolt",
+        "locked",
+        "locked_status",
+        "alarm_generic",
+        "alarm_contact",
+        "measure_battery",
+        "rssi"
+      ],
+      "capabilitiesOptions": {
+        "locked": {
+          "getable": true,
+          "setable": false,
+          "uiComponent": null
+        },
+        "alarm_generic": {
+          "title": {
+            "en": "Door Jammed"
+          }
+        },
+        "alarm_contact": {
+          "title": {
+            "en": "Door Open"
+          }
+        }
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "icon": "/drivers/lock_ble/assets/icon.svg",
+      "images": {
+        "large": "/drivers/lock_ble/assets/images/large.jpg",
+        "small": "/drivers/lock_ble/assets/images/small.jpg"
+      },
+      "id": "lock_ble",
+      "name": {
+        "en": "Lock (BLE)"
+      },
+      "energy": {
+        "batteries": [
+          "CR2",
+          "CR2"
+        ]
+      }
+    },
+    {
+      "platforms": [
         "local",
         "cloud"
       ],
@@ -9797,6 +9890,73 @@
         "batteries": [
           "CR2",
           "CR2"
+        ]
+      }
+    },
+    {
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "ble"
+      ],
+      "class": "lock",
+      "capabilities": [
+        "lock",
+        "unlock",
+        "deadbolt",
+        "locked",
+        "locked_status",
+        "alarm_generic",
+        "alarm_contact",
+        "measure_battery",
+        "rssi"
+      ],
+      "capabilitiesOptions": {
+        "locked": {
+          "getable": true,
+          "setable": false,
+          "uiComponent": null
+        },
+        "alarm_generic": {
+          "title": {
+            "en": "Door Jammed"
+          }
+        },
+        "alarm_contact": {
+          "title": {
+            "en": "Door Open"
+          }
+        }
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "icon": "/drivers/lock_pro_ble/assets/icon.svg",
+      "images": {
+        "large": "/drivers/lock_pro_ble/assets/images/large.jpg",
+        "small": "/drivers/lock_pro_ble/assets/images/small.jpg"
+      },
+      "id": "lock_pro_ble",
+      "name": {
+        "en": "Lock Pro (BLE)"
+      },
+      "energy": {
+        "batteries": [
+          "AA",
+          "AA",
+          "AA",
+          "AA"
         ]
       }
     },
@@ -9910,6 +10070,70 @@
     },
     {
       "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "ble"
+      ],
+      "class": "lock",
+      "capabilities": [
+        "lock",
+        "unlock",
+        "deadbolt",
+        "locked",
+        "locked_status",
+        "alarm_generic",
+        "alarm_contact",
+        "measure_battery",
+        "rssi"
+      ],
+      "capabilitiesOptions": {
+        "locked": {
+          "getable": true,
+          "setable": false,
+          "uiComponent": null
+        },
+        "alarm_generic": {
+          "title": {
+            "en": "Door Jammed"
+          }
+        },
+        "alarm_contact": {
+          "title": {
+            "en": "Door Open"
+          }
+        }
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "icon": "/drivers/lock_ultra_ble/assets/icon.svg",
+      "images": {
+        "large": "/drivers/lock_ultra_ble/assets/images/large.jpg",
+        "small": "/drivers/lock_ultra_ble/assets/images/small.jpg"
+      },
+      "id": "lock_ultra_ble",
+      "name": {
+        "en": "Lock Ultra (BLE)"
+      },
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      }
+    },
+    {
+      "platforms": [
         "local",
         "cloud"
       ],
@@ -10008,6 +10232,134 @@
             "ko": "문 열림"
           }
         }
+      },
+      "energy": {
+        "batteries": [
+          "OTHER"
+        ]
+      }
+    },
+    {
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "ble"
+      ],
+      "class": "lock",
+      "capabilities": [
+        "lock",
+        "unlock",
+        "deadbolt",
+        "locked",
+        "locked_status",
+        "alarm_generic",
+        "alarm_contact",
+        "measure_battery",
+        "rssi"
+      ],
+      "capabilitiesOptions": {
+        "locked": {
+          "getable": true,
+          "setable": false,
+          "uiComponent": null
+        },
+        "alarm_generic": {
+          "title": {
+            "en": "Door Jammed"
+          }
+        },
+        "alarm_contact": {
+          "title": {
+            "en": "Door Open"
+          }
+        }
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "icon": "/drivers/lock_ultra_max_ble/assets/icon.svg",
+      "images": {
+        "large": "/drivers/lock_ultra_max_ble/assets/images/large.jpg",
+        "small": "/drivers/lock_ultra_max_ble/assets/images/small.jpg"
+      },
+      "id": "lock_ultra_max_ble",
+      "name": {
+        "en": "Lock Ultra Max (BLE)"
+      },
+      "energy": {
+        "batteries": [
+          "INTERNAL"
+        ]
+      }
+    },
+    {
+      "platforms": [
+        "local"
+      ],
+      "connectivity": [
+        "ble"
+      ],
+      "class": "lock",
+      "capabilities": [
+        "lock",
+        "unlock",
+        "deadbolt",
+        "locked",
+        "locked_status",
+        "alarm_generic",
+        "alarm_contact",
+        "measure_battery",
+        "rssi"
+      ],
+      "capabilitiesOptions": {
+        "locked": {
+          "getable": true,
+          "setable": false,
+          "uiComponent": null
+        },
+        "alarm_generic": {
+          "title": {
+            "en": "Door Jammed"
+          }
+        },
+        "alarm_contact": {
+          "title": {
+            "en": "Door Open"
+          }
+        }
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "icon": "/drivers/lock_vision_pro_ble/assets/icon.svg",
+      "images": {
+        "large": "/drivers/lock_vision_pro_ble/assets/images/large.jpg",
+        "small": "/drivers/lock_vision_pro_ble/assets/images/small.jpg"
+      },
+      "id": "lock_vision_pro_ble",
+      "name": {
+        "en": "Lock Vision Pro (BLE)"
       },
       "energy": {
         "batteries": [
@@ -13130,16 +13482,16 @@
           "id": "duration",
           "type": "number",
           "label": {
-            "en": "Motion / Human / Doorbell Duration",
-            "nl": "Duur Beweging / Persoon / Deurbel",
-            "no": "Varighet for bevegelse / person / ringeklokke",
-            "da": "Varighed for bevægelse / person / dørklokke",
-            "de": "Dauer für Bewegung / Person / Türklingel",
-            "es": "Duración de movimiento / persona / timbre",
-            "fr": "Durée mouvement / personne / sonnette",
-            "it": "Durata movimento / persona / campanello",
-            "sv": "Varaktighet för rörelse / person / dörrklocka",
-            "pl": "Czas trwania ruchu / osoby / dzwonka",
+            "en": "Motion / Human Duration",
+            "nl": "Duur Beweging / Persoon",
+            "no": "Varighet for bevegelse / person",
+            "da": "Varighed for bevægelse / person",
+            "de": "Dauer für Bewegung / Person",
+            "es": "Duración de movimiento / persona",
+            "fr": "Durée mouvement / personne",
+            "it": "Durata movimento / persona",
+            "sv": "Varaktighet för rörelse / person",
+            "pl": "Czas trwania ruchu / osoby",
             "ru": "Продолжительность движения / человека / звонка",
             "ko": "움직임 / 사람 / 초인종 지속 시간"
           },

@@ -209,6 +209,41 @@ async function run()
 	assert.equal(parsedCurtain4Track.serviceData.position, 16);
 	assert.equal(parsedCurtain4Track.serviceData.battery, 71);
 
+	const lockDiscovery = fixture();
+	lockDiscovery.app.homey.i18n = { getLanguage: () => 'en' };
+	const lockModels = [
+		{ model: 'o', modelName: 'WoLock', driverId: 'lock_ble' },
+		{ model: '$', modelName: 'WoLockPro', driverId: 'lock_pro_ble' },
+		{ model: 'LockUltra', modelName: 'WoLockUltra', driverId: 'lock_ultra_ble' },
+		{ model: 'LockUltraMax', modelName: 'WoLockUltraMax', driverId: 'lock_ultra_max_ble' },
+		{ model: 'LockVisionPro', modelName: 'WoLockVisionPro', driverId: 'lock_vision_pro_ble' },
+	];
+	lockDiscovery.app.BLEHub = { getBLEHubDevices: async () => lockModels.map((lock, index) => ({
+		address: `aa:bb:cc:dd:ee:0${index}`,
+		serviceData: lock,
+	})).concat([{ address: 'aa:bb:cc:dd:ee:ff', serviceData: lockModels[0] }]) };
+	lockDiscovery.app.refreshBLEDeviceCache = async () => {};
+	lockDiscovery.app.initialBLEDiscoveryDone = true;
+	lockDiscovery.app.initialBLEDiscoveryResolve();
+	const lockRecommendations = new Map();
+	for (const [index, lock] of lockModels.entries())
+	{
+		const address = `aa:bb:cc:dd:ee:0${index}`;
+		const cached = { ...lock, address, id: `homey-uuid-${index}`, pid: `homey-id-${index}` };
+		lockDiscovery.app.bleDeviceCache.set(address, cached);
+		lockDiscovery.app.addDetectedBLEDevice(lockRecommendations, {}, address, lock, -50);
+		assert.equal(lockRecommendations.get(address).matchedDriverId, lock.driverId);
+	}
+	for (const [index, lock] of lockModels.entries())
+	{
+		const pairedLocks = await lockDiscovery.parser.getBLEDevices(lock.model);
+		assert.equal(pairedLocks.length, index === 0 ? 2 : 1, 'each lock driver must list only its own model');
+		const pairedLocalLock = pairedLocks.find((device) => device.data.address === `aa:bb:cc:dd:ee:0${index}`);
+		assert.equal(pairedLocalLock.data.modelName, lock.modelName);
+		assert.equal(pairedLocalLock.data.id, `homey-uuid-${index}`, 'local discovery must replace an ESP32-only pairing ID');
+		if (index === 0) assert.ok(pairedLocks.some((device) => device.data.address === 'aa:bb:cc:dd:ee:ff'), 'ESP32-only locks must be pairable');
+	}
+
 	process.stdout.write('PASS BLE discovery gating, startup, device changes, pairing, Scan Now, and scan failure\n');
 }
 

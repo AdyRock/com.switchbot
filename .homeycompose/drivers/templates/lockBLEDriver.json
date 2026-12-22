@@ -1,0 +1,28 @@
+{
+  "platforms": ["local"],
+  "connectivity": ["ble"],
+  "class": "lock",
+  "capabilities": ["lock", "unlock", "deadbolt", "locked", "locked_status", "alarm_generic", "alarm_contact", "measure_battery", "rssi"],
+  "capabilitiesOptions": {
+    "locked": {
+      "getable": true,
+      "setable": false,
+      "uiComponent": null
+    },
+    "alarm_generic": { "title": { "en": "Door Jammed" } },
+    "alarm_contact": { "title": { "en": "Door Open" } }
+  },
+  "pair": [
+    {
+      "id": "list_devices",
+      "template": "list_devices",
+      "navigation": { "next": "add_devices" }
+    },
+    { "id": "add_devices", "template": "add_devices" }
+  ],
+  "icon": "{{driverAssetsPath}}/icon.svg",
+  "images": {
+    "large": "{{driverAssetsPath}}/images/large.jpg",
+    "small": "{{driverAssetsPath}}/images/small.jpg"
+  }
+}

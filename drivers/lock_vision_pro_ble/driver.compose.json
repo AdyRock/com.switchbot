@@ -1,0 +1,6 @@
+{
+  "id": "lock_vision_pro_ble",
+  "name": { "en": "Lock Vision Pro (BLE)" },
+  "energy": { "batteries": ["OTHER"] },
+  "$extends": ["lockBLEDriver"]
+}

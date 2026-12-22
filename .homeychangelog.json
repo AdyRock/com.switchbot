@@ -1626,5 +1626,8 @@
 	},
 	"2.0.110": {
 		"en": "Added a separate human detection alarm and Flow trigger for the Video Doorbell, and support for motion events. Improved retrieval of delayed camera event snapshots and removed signed image URLs from logs. Added Solar Pan/Tilt Cam 2K and Vision Doorbell support, and improved Pan/Tilt Cam Plus 3K and Outdoor Pan/Tilt Cam 3K pairing and snapshots. Updated lock, Relay Switch 2PM, Hub 3 and Motion Sensor handlers to support old and new API states."
+	},
+	"2.0.111": {
+		"en": "Added experimental BLE drivers for Lock, Lock Pro, Lock Ultra, Lock Ultra Max and Lock Vision Pro, including Lock, Unlock and Deadbolt actions. Added encrypted Curtain 4 and lock control through Homey BLE or an updated ESP32 BLE hub, with a separate SwitchBot account login for BLE key retrieval. Improved BLE discovery, account and command error reporting, HUB account reauthorization and Homey/ESP32 log filtering. Added a Video Doorbell pressed Flow trigger and changed its alarm reset to five seconds. Lock models and Deadbolt behavior require further hardware testing."
 	}
 }

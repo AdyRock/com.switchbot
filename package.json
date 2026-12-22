@@ -1,6 +1,6 @@
 {
 	"name": "com.switchbot",
-	"version": "2.0.110",
+	"version": "2.0.111",
 	"description": "Adds support to Homey for SwitchBot devices",
 	"main": "app.js",
 	"scripts": {

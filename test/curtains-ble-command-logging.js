@@ -21,7 +21,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../drivers/curtains_ble
 });
 const CurtainsBLEDevice = driverModule.exports;
 
-async function testCommand(encrypted, tamper = false)
+async function testCommand(encrypted, tamper = false, relay = false)
 {
 	const device = new CurtainsBLEDevice();
 	const logs = [];
@@ -66,13 +66,23 @@ async function testCommand(encrypted, tamper = false)
 		ble: { find: async () => ({ connect: async () => peripheral }) },
 		app: {
 			bleBusy: false,
-			BLEHub: { sendBLEHubCommand: async () => { assert.fail('Unexpected ESP32 command'); } },
+			BLEHub: {
+				sendBLEHubCommand: async () => { assert.fail('Unexpected unencrypted ESP32 command'); },
+				...(relay ? { sendEncryptedBLEHubCommand: async (address, bytes, relayKey, statuses) =>
+				{
+					assert.equal(address, 'test-address');
+					assert.equal(Buffer.from(bytes).toString('hex'), Buffer.from(command).toString('hex'));
+					assert.equal(relayKey.keyId, key.keyId);
+					assert.equal(statuses.join(','), '1,6,14');
+					return true;
+				} } : {}),
+			},
 			Delay: async () => {},
 			varToString: (value) => JSON.stringify(value),
 			updateLog: (message, level, source) =>
 			{
 				assert.equal(typeof level, 'number');
-				assert.equal(source, 'ble');
+				assert.equal(source, relay && message.startsWith('Command complete') ? 'esp32' : 'ble');
 				if (level <= 2) logs.push(message);
 			},
 			getBLECommunicationKey: async () => { keyRequests++; return key; },
@@ -90,6 +100,13 @@ async function testCommand(encrypted, tamper = false)
 	await device.runToPos(50);
 	assert.ok(logs.includes('COMMAND: Setting curtain to:50'));
 	assert.ok(logs.includes('Command complete for test-curtain'));
+	if (relay)
+	{
+		assert.equal(keyRequests, 1);
+		assert.equal(writes.length, 0, 'ESP32 success must not send a local command');
+		assert.equal(device.sendingCommand, false);
+		return;
+	}
 	if (encrypted)
 	{
 		assert.equal(keyRequests, 1);
@@ -116,6 +133,7 @@ async function run()
 	await testCommand(true);
 	await testCommand(false);
 	await testCommand(true, true);
+	await testCommand(true, false, true);
 	process.stdout.write('PASS Curtain BLE command logging at Basic Information\n');
 }
 

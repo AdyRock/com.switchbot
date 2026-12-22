@@ -238,6 +238,23 @@ class CurtainsBLEDevice extends Homey.Device
 
 		const deviceData = this.getData();
 		const encrypted = deviceData.modelName === 'WoCurtain4';
+		if (this.homey.app.BLEHub && encrypted && typeof this.homey.app.BLEHub.sendEncryptedBLEHubCommand === 'function')
+		{
+			try
+			{
+				const key = await this.homey.app.getBLECommunicationKey(deviceData.address);
+				if (await this.homey.app.BLEHub.sendEncryptedBLEHubCommand(deviceData.address, bytes, key, [0x01, 0x06, 0x0e], this.bestHub))
+				{
+					this.homey.app.updateLog(`Command complete for ${name}`, 2, 'esp32');
+					return;
+				}
+			}
+			finally
+			{
+				this.sendingCommand = false;
+			}
+			this.sendingCommand = true;
+		}
 		if (this.homey.app.BLEHub && !encrypted)
 		{
 			const dd = this.getData();

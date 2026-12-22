@@ -1,0 +1,24 @@
+{
+	"title": {
+		"en": "Doorbell was pressed",
+		"no": "Ringeklokke ble trykket",
+		"nl": "De deurbel ging",
+		"da": "Dørklokken blev trykket",
+		"de": "Die Türklingel wurde gedrückt",
+		"es": "Se pulsó el timbre",
+		"fr": "La sonnette a été pressée",
+		"it": "Il campanello è stato premuto",
+		"sv": "Dörrklockan trycktes",
+		"pl": "Dzwonek został naciśnięty",
+		"ru": "Нажата дверная кнопка",
+		"ko": "초인종이 눌림"
+	},
+	"platforms": ["local", "cloud"],
+	"args": [
+		{
+			"type": "device",
+			"name": "device",
+			"filter": "driver_id=video_doorbell"
+		}
+	]
+}

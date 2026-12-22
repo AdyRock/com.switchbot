@@ -214,7 +214,7 @@ async function run()
 	});
 	await imageUpdate;
 	assert.equal(motionEvent.calls.values.alarm_generic, true);
-	assert.equal(motionEvent.calls.doorbellTimer.delay, 10000);
+	assert.equal(motionEvent.calls.doorbellTimer.delay, 5000);
 	motionEvent.calls.doorbellTimer.callback();
 	assert.equal(motionEvent.calls.values.alarm_generic, false);
 
@@ -309,6 +309,7 @@ async function run()
 	const timers = [];
 	const clearedTimers = [];
 	let humanTriggers = 0;
+	let doorbellTriggers = 0;
 	function HubDriver() {}
 	HubDriver.prototype.onOAuth2Init = () => {};
 	const driverModule = { exports: {} };
@@ -327,13 +328,21 @@ async function run()
 		flow: {
 			getDeviceTriggerCard: (id) =>
 			{
-				assert.equal(id, 'video_doorbell_human_detected');
+				assert.ok(['video_doorbell_human_detected', 'video_doorbell_pressed'].includes(id));
 				return {
 					trigger: async (device) =>
 					{
 						assert.equal(device, doorbell.device);
-						assert.equal(doorbell.calls.values.alarm_human, true);
-						humanTriggers++;
+						if (id === 'video_doorbell_human_detected')
+						{
+							assert.equal(doorbell.calls.values.alarm_human, true);
+							humanTriggers++;
+						}
+						else
+						{
+							assert.equal(doorbell.calls.values.alarm_generic, true);
+							doorbellTriggers++;
+						}
 					},
 				};
 			},
@@ -390,6 +399,15 @@ async function run()
 	assert.equal(humanTriggers, 2);
 	await doorbell.device.processWebhookMessage({ context: { deviceMac: 'doorbell-id', humanEvent: { detectionType: 'other' } } });
 	assert.equal(humanTriggers, 2);
+
+	await doorbell.device.processWebhookMessage({
+		context: { deviceMac: 'doorbell-id', ringEvent: { detectionType: 'ring' } },
+	});
+	assert.equal(doorbellTriggers, 1);
+	await doorbell.device.processWebhookMessage({
+		context: { deviceMac: 'doorbell-id', press: true },
+	});
+	assert.equal(doorbellTriggers, 2);
 
 	await doorbell.device.processWebhookMessage({
 		context: { ...humanContext, motionEvent: doorbellMotion.motionEvent },

@@ -4,6 +4,8 @@
 
 const CameraEventHubDevice = require('../../lib/camera_event_hub_device');
 
+const DOORBELL_PRESSED_DURATION_MS = 5000;
+
 class VideoDoorBellDevice extends CameraEventHubDevice
 {
 
@@ -206,6 +208,10 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 				if (doorbellPressed)
 				{
 					this.setCapabilityValue('alarm_generic', true).catch(this.error);
+					if (this.driver && this.driver.doorbellPressedTrigger)
+					{
+						this.driver.doorbellPressedTrigger.trigger(this).catch(this.error);
+					}
 					if (this.doorbellTimer)
 					{
 						this.homey.clearTimeout(this.doorbellTimer);
@@ -213,7 +219,7 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 					this.doorbellTimer = this.homey.setTimeout(() =>
 					{
 						this.setCapabilityValue('alarm_generic', false).catch(this.error);
-					}, this.getSetting('duration') * 1000);
+					}, DOORBELL_PRESSED_DURATION_MS);
 				}
 
 				this.setCapabilityValue('measure_battery', message.context.battery).catch(this.error);

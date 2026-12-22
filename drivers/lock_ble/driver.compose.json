@@ -1,0 +1,6 @@
+{
+  "id": "lock_ble",
+  "name": { "en": "Lock (BLE)" },
+  "energy": { "batteries": ["CR2", "CR2"] },
+  "$extends": ["lockBLEDriver"]
+}

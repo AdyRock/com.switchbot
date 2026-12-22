@@ -1,0 +1,6 @@
+{
+  "id": "lock_ultra_max_ble",
+  "name": { "en": "Lock Ultra Max (BLE)" },
+  "energy": { "batteries": ["INTERNAL"] },
+  "$extends": ["lockBLEDriver"]
+}

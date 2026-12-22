@@ -107,6 +107,11 @@ const BLE_MODEL_DRIVER_MAP = {
 	c: 'curtains_ble',
 	'{': 'curtains_ble',
 	'|': 'curtains_ble',
+	o: 'lock_ble',
+	$: 'lock_pro_ble',
+	LockUltra: 'lock_ultra_ble',
+	LockUltraMax: 'lock_ultra_max_ble',
+	LockVisionPro: 'lock_vision_pro_ble',
 	4: 'meter_pro_ble',
 	5: 'meter_pro_co2_ble',
 	'?': 'plug_eu_ble',
@@ -2936,7 +2941,7 @@ class MyApp extends OAuth2App
 		const client = this.getFirstSavedBLEOAuth2Client();
 		if (!client)
 		{
-			throw new Error('Curtain 4 requires SwitchBot BLE account authorization in the app settings');
+			throw new Error('Encrypted BLE devices require SwitchBot BLE account authorization in the app settings');
 		}
 
 		const key = await client.getDeviceCommunicationKey(normalizedAddress);

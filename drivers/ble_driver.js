@@ -20,7 +20,7 @@ class BLEDriver extends Homey.Driver
 		return devices.findIndex((device1) => device1.data.address.localeCompare(device.data.address, 'en', { sensitivity: 'base' }) === 0);
 	}
 
-	async getBLEDevices(type)
+	async getBLEDevices(type, includeBLEHub = true)
 	{
 		// Wait before claiming the radio, otherwise the startup discovery cannot run.
 		await this.homey.app.whenInitialBLEDiscoveryComplete();
@@ -35,7 +35,7 @@ class BLEDriver extends Homey.Driver
 		{
 			const devices = [];
 
-			if (this.homey.app.BLEHub)
+			if (includeBLEHub && this.homey.app.BLEHub)
 			{
 				const searchData = await this.homey.app.BLEHub.getBLEHubDevices();
 				this.homey.app.updateLog(`BLE HUB Discovery: ${this.homey.app.varToString(searchData)}`, 3, 'ble');
@@ -120,9 +120,14 @@ class BLEDriver extends Homey.Driver
 						},
 					};
 
-					if (this.checkExist(devices, device) < 0)
+					const existing = this.checkExist(devices, device);
+					if (existing < 0)
 					{
 						devices.push(device);
+					}
+					else
+					{
+						devices[existing] = device;
 					}
 				}
 				catch (err)
@@ -294,6 +299,7 @@ class BLEDriver extends Homey.Driver
 		const model = buf.slice(0, 1).toString('utf8');
 		let sd = null;
 		const isCurtain4 = (model === '\0') && this._isCurtain4ProductId(buf);
+		const lockModel = this._getLockModel(buf);
 
 		// Log the data with bytes grouped to avoid null join errors on empty buffers.
 		const serviceHex = (buf.toString('hex').match(/.{1,2}/g) || []).join(' ');
@@ -302,7 +308,11 @@ class BLEDriver extends Homey.Driver
 			: '';
 		this.homey.app.updateLog(`BLE Device: ${device.address}, "${model}", (${device.rssi})\nServ: ${serviceHex}\nManu: ${manufacturerHex}`, 3, 'ble');
 
-		if (model === 'H')
+		if (lockModel)
+		{
+			sd = this._parseLockAdvertisement(buf, manufacturerData, lockModel);
+		}
+		else if (model === 'H')
 		{ // WoHand
 			sd = this._parseServiceDataForWoHand(buf);
 		}
@@ -398,6 +408,61 @@ class BLEDriver extends Homey.Driver
 			serviceData: sd,
 		};
 		return data;
+	}
+
+	_getLockModel(buf)
+	{
+		const code = buf[0] & 0x7f;
+		if (code === 0x6f || code === 0x4f)
+		{
+			return { model: 'o', modelName: 'WoLock', classic: true };
+		}
+		if (code === 0x24 || code === 0x04)
+		{
+			return { model: '$', modelName: 'WoLockPro', classic: false };
+		}
+		if ((code === 0 || code === 1) && buf.length >= 7)
+		{
+			const product = buf.subarray(4, 7).toString('hex');
+			if (product === '10a5b8')
+			{
+				return { model: 'LockUltra', modelName: 'WoLockUltra', classic: false };
+			}
+			if (product === '119fb8' || product === '1272a8')
+			{
+				return { model: 'LockUltraMax', modelName: 'WoLockUltraMax', classic: false };
+			}
+			if (product === '116909')
+			{
+				return { model: 'LockVisionPro', modelName: 'WoLockVisionPro', classic: false };
+			}
+		}
+		return null;
+	}
+
+	_parseLockAdvertisement(buf, manufacturerData, identity)
+	{
+		if (!manufacturerData || manufacturerData.length < 2
+			|| manufacturerData[0] !== 0x69 || manufacturerData[1] !== 0x09)
+		{
+			return null;
+		}
+		const payload = manufacturerData.subarray(2);
+		if (payload.length < (identity.classic ? 9 : 12))
+		{
+			return null;
+		}
+		const status = identity.classic ? ((payload[7] >> 4) & 7) : ((payload[7] >> 3) & 15);
+		return {
+			model: identity.model,
+			modelName: identity.modelName,
+			encrypted: true,
+			calibration: !!(payload[7] & 0x80),
+			lockStatus: status,
+			doorOpen: !!((identity.classic ? payload[7] : payload[8]) & (identity.classic ? 4 : 16)),
+			battery: (identity.classic ? buf[2] : payload[9]) & 0x7f,
+			sequenceNumber: payload[6],
+		};
 	}
 
 	_parseServiceDataForWoHand(buf)
