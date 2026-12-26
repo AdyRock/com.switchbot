@@ -1635,5 +1635,8 @@
 	},
 	"2.0.113": {
 		"en": "Improved Lock Ultra Max BLE discovery for additional advertisement layouts and added opt-in compressed diagnostics with transaction grouping and OAuth timing. Fixed BLE polling messages appearing in Hub-only logs. Full diagnostics now include webhook information. Diagnostic emails use a compressed JSON attachment to avoid mail size limits while preserving all captured detail, sources, contact information and the issue description. The standalone offline log viewer opens these attachments and displays the report fields. Send failures now show the server error. The new lock advertisement layouts require hardware verification."
+	},
+	"2.0.114": {
+		"en": "Fixed latched Lock Ultra states being reported as fully locked and distinguished the German latched Flow trigger label."
 	}
 }

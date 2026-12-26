@@ -91,6 +91,13 @@ async function run()
 	assert.equal(transition.values.locked_status, 'Unlocked');
 	assert.deepEqual(transition.triggers, ['unlocked']);
 
+	const latched = createDevice({ locked: true, locked_status: 'Locked', alarm_generic: false });
+	await latched.device.updateLockSnapshot({ lockState: 'latched' });
+	await latched.device.updateLockSnapshot({ lockState: 'latched' });
+	assert.equal(latched.values.locked, false);
+	assert.equal(latched.values.locked_status, 'Latched');
+	assert.deepEqual(latched.triggers, ['latched']);
+
 	const aliases = createDevice();
 	await aliases.device.updateLockSnapshot({ lockState: 'lock', doorState: 'close' });
 	await aliases.device.updateLockSnapshot({ lockState: 'LOCKED', doorState: 'CLOSED' });
