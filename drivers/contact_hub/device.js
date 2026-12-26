@@ -36,7 +36,7 @@ class ContactHubDevice extends HubDevice
 			this.scheduleInitialHubValuesFetch();
 		}
 
-		this.log('ContactHubDevice has been initialising');
+		this.log('ContactHubDevice has been initialized');
 	}
 
 	/**

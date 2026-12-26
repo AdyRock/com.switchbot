@@ -20,7 +20,7 @@ class CameraHubDevice extends CameraStatusHubDevice
 		this.video = null;
 		this.registerVideoStream().catch(this.error);
 
-		this.log('CameraHubDevice has been initialising');
+		this.log('CameraHubDevice has been initialized');
 	}
 
 	/**

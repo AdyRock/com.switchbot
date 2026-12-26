@@ -542,6 +542,10 @@
       "method": "get",
       "path": "/getLog/"
     },
+    "getLogEntries": {
+      "method": "GET",
+      "path": "/getLogEntries/"
+    },
     "getLogFilterOptions": {
       "method": "get",
       "path": "/getLogFilterOptions/"

@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const tls = require('tls');
 const vm = require('vm');
+const DiagnosticLog = require('../lib/diagnostic_log');
 
 const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const appModule = { exports: {} };
@@ -27,6 +28,7 @@ vm.runInNewContext(source, {
 		if (name === 'homey') return Homey;
 		if (name === 'homey-oauth2app') return { OAuth2App };
 		if (name === 'nodemailer') return {};
+		if (name === './lib/diagnostic_log') return DiagnosticLog;
 		if (name === './lib/hub_interface' || name === './lib/ble_hub_interface' || name === './lib/SwitchBotOAuth2Client') return DependencyStub;
 		if (name === 'fs') return fs;
 		if (name === 'path') return path;

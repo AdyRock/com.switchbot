@@ -26,7 +26,7 @@ class WaterLeakHubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('WaterLeakHubDevice has been initialising');
+		this.log('WaterLeakHubDevice has been initialized');
 	}
 
 	/**

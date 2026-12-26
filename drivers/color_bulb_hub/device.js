@@ -14,7 +14,7 @@ class ColorBulbHubDevice extends LightHubDevice
 	{
 		await super.onInit();
 
-		this.log('ColorBulbHubDevice has been initialising');
+		this.log('ColorBulbHubDevice has been initialized');
 	}
 
 }

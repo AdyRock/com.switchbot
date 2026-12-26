@@ -22,7 +22,7 @@ class SmartFanPro2HubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('SmartFanPro2HubDevice has been initialising');
+		this.log('SmartFanPro2HubDevice has been initialized');
 	}
 
 	// this method is called when the Homey device switches the device on or off

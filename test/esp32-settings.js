@@ -4,6 +4,7 @@ const assert = require('assert').strict;
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const DiagnosticLog = require('../lib/diagnostic_log');
 const BLEHubInterface = require('../lib/ble_hub_interface');
 const api = require('../api');
 
@@ -60,6 +61,7 @@ async function testLogSources()
 			if (name === 'homey') return { env: {} };
 			if (name === 'homey-oauth2app') return { OAuth2App: Base };
 			if (name === './lib/ble_hub_interface') return BLEHubInterface;
+			if (name === './lib/diagnostic_log') return DiagnosticLog;
 			return {};
 		},
 	});
@@ -70,6 +72,7 @@ async function testLogSources()
 	app.homey = { settings: { get: (key) => ({ logLevel: 3, logSource: selectedSource })[key] } };
 	app.originalLog = (line) => lines.push(line);
 	app.originalError = (error) => assert.fail(error);
+	app.diagnosticLoggingEnabled = true;
 	app.diagLog = '';
 	app.updateLog('Homey advertisement', 2, 'ble');
 	app.updateLog('ESP32 announcement', 2, 'esp32');

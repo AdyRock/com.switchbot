@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const tls = require('tls');
 const vm = require('vm');
+const DiagnosticLog = require('../lib/diagnostic_log');
 
 const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const appModule = { exports: {} };
@@ -26,6 +27,7 @@ vm.runInNewContext(source, {
 		if (name === 'homey') return Homey;
 		if (name === 'homey-oauth2app') return { OAuth2App };
 		if (name === 'nodemailer') return {};
+		if (name === './lib/diagnostic_log') return DiagnosticLog;
 		if (name === './lib/hub_interface' || name === './lib/ble_hub_interface' || name === './lib/SwitchBotOAuth2Client') return DependencyStub;
 		if (name === 'fs') return fs;
 		if (name === 'path') return path;
@@ -46,22 +48,23 @@ async function run()
 	{
 		const startup = Object.create(MyApp.prototype);
 		const stopAfterStartupLog = new Error('stop after startup log');
-		startup.homey = { settings: { get: (key) => ({ logLevel: 0, logSource: 'ble', openToken: token, openSecret: secret })[key] } };
+		startup.homey = { settings: { get: (key) => ({ diagnosticLoggingEnabled: true, logLevel: 0, logSource: 'ble', openToken: token, openSecret: secret })[key] } };
 		startup.overrideLoggingMethods = () => {};
 		startup.installProcessErrorGuards = () => {};
 		startup.log = () => {};
 		startup.originalLog = () => {};
-		startup.originalError = (err) => { throw err; };
+		startup.originalError = () => {};
 		startup.getSavedOAuth2Sessions = () => ({});
 		startup.getFirstSavedOAuth2Client = () => session;
 		startup.enableOAuth2Debug = () => { throw stopAfterStartupLog; };
 		await assert.rejects(startup.onOAuth2Init(), (err) => err === stopAfterStartupLog);
-		assert.ok(startup.diagLog.includes(`* Authentication state at startup:\r\n${expected}\r\n----------------------------------\r\n`));
-		assert.ok(!startup.diagLog.includes('!!!!!! Authentication state at startup'));
-		assert.ok(!startup.diagLog.includes('token-value'));
-		assert.ok(!startup.diagLog.includes('secret-value'));
+		const { log } = startup.getDiagnosticLogSnapshot();
+		assert.ok(log.includes(`* Authentication state at startup:\r\n${expected}\r\n----------------------------------\r\n`));
+		assert.ok(!log.includes('!!!!!! Authentication state at startup'));
+		assert.ok(!log.includes('token-value'));
+		assert.ok(!log.includes('secret-value'));
 		startup.updateLog('test error', 0, 'hub');
-		assert.ok(startup.diagLog.includes('!!!!!! test error'));
+		assert.ok(startup.getDiagnosticLogSnapshot().log.includes('!!!!!! test error'));
 	}
 
 	let setCalls = 0;

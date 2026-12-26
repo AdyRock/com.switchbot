@@ -26,7 +26,7 @@ class SmartFanHubDevice extends HubDevice
 		this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
 		this.registerMultipleCapabilityListener(['smart_fan_mode', 'smart_fan_speed', 'smart_fan_shake_range'], this.onCapabilityFanSettings.bind(this));
 
-		this.log('SmartFanHubDevice has been initialising');
+		this.log('SmartFanHubDevice has been initialized');
 	}
 
 	// this method is called when the Homey device switches the device on or off

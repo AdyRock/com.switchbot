@@ -27,7 +27,7 @@ class BlindTiltHubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('BlindTiltHubDevice has been initialising');
+		this.log('BlindTiltHubDevice has been initialized');
 	}
 
 	/**

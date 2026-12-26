@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+	<title>SwitchBot Log Viewer</title>
+	<style>
+		* { box-sizing: border-box; }
+		body { margin: 0; padding: 20px; height: 100vh; display: flex; flex-direction: column; font: 14px system-ui, sans-serif; background: #f6f7f9; color: #20242a; }
+		body > * { flex-shrink: 0; }
+		body > p { margin: 6px 0; }
+		h1 { margin: 0 0 12px; font-size: 22px; }
+		.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+		label { display: inline-flex; align-items: center; gap: 6px; }
+		button, select, input { font: inherit; padding: 6px; }
+		button { cursor: pointer; }
+		textarea { font: 13px monospace; width: 100%; resize: vertical; }
+		#paste { height: 100px; }
+		#output { flex: 1 0 160px; min-height: 160px; overflow: auto; border: 1px solid #aab0b8; background: white; padding: 10px; }
+		pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px monospace; }
+		#output, #output * { -webkit-user-select: text; user-select: text; }
+		summary { cursor: pointer; font-weight: 600; padding: 4px; }
+		details:not([open]) > :not(summary) { display: none !important; }
+		#status { white-space: pre-wrap; }
+		.error { color: #a02020; }
+	</style>
+</head>
+<body>
+	<h1>SwitchBot Log Viewer</h1>
+	<p>Open this HTML file in your browser. It works offline: logs stay on this computer and are never uploaded.</p>
+	<p>For accurate filtering, open <strong>switchbot-diagnostic-log.json.gz</strong> (or older JSON files) from a diagnostic email.
+		Older email text can be loaded too, but missing source, level and transaction information cannot always be recovered.</p>
+	<p>Compressed attachments open directly in modern browsers. If your browser does not support gzip, decompress the attachment first and open the JSON file.</p>
+	<p>If copying from email inserts literal line breaks into JSON strings, the viewer removes these invalid characters and reports the repair.
+		Loading the original attachment avoids these copy/paste changes.</p>
+	<p>Full Information includes webhook entries. New diagnostic JSON reports also include the submitted email/forum contact and issue description.</p>
+	<div class="toolbar">
+		<label>Open log <input id="file" type="file" accept=".gz,.json,.txt,.log"></label>
+		<button id="copy" type="button">Copy filtered log</button>
+		<label><input id="grouped" type="checkbox"> Group transactions</label>
+	</div>
+	<details>
+		<summary>Paste an emailed log</summary>
+		<label for="paste">Log text or JSON</label>
+		<textarea id="paste" spellcheck="false"></textarea>
+		<button id="loadPaste" type="button">Load pasted log</button>
+	</details>
+	<section id="reportInfo" hidden>
+		<h2>Diagnostic report</h2>
+		<p><strong>Email / forum contact:</strong> <span id="reportEmail"></span></p>
+		<strong>Issue description:</strong>
+		<pre id="reportDescription"></pre>
+	</section>
+	<div class="toolbar">
+		<label>Level
+			<select id="level">
+				<option value="0">Errors Only</option>
+				<option value="1">Webhook Information</option>
+				<option value="2">Basic Information</option>
+				<option value="3">Detailed Information</option>
+				<option value="4" selected>Full Information</option>
+			</select>
+		</label>
+		<label>Source
+			<select id="source">
+				<option value="all">All sources</option>
+				<option value="hub">Hub Only</option>
+				<option value="ble">BLE (Homey and ESP32)</option>
+				<option value="ble-homey">Homey BLE only</option>
+				<option value="esp32">ESP32 BLE only</option>
+				<option value="unknown">Unknown (plain-text logs)</option>
+			</select>
+		</label>
+		<label>Device filter
+			<select id="filterType">
+				<option value="none">All data</option>
+				<option value="identifier">MAC / device ID</option>
+				<option value="switchBotName">SwitchBot device name</option>
+				<option value="homeyName">Homey device name</option>
+				<option value="deviceType">Device type</option>
+			</select>
+		</label>
+		<label>Value <input id="filterValue" list="deviceValues" type="text"></label>
+		<datalist id="deviceValues"></datalist>
+		<label>Search <input id="search" type="search"></label>
+	</div>
+	<p id="status" role="status" aria-live="polite">No log loaded. Files are limited to 10 MiB.</p>
+	<div id="output" aria-label="Diagnostic log"></div>
+	<script>
+		'use strict';
+
+		function isInitialization(entry)
+		{
+			if (entry.error) return false;
+			const message = entry.message.trim();
+			return /\bhas been initiali[sz](?:ed|ing)[.!]?\s*$/i.test(message)
+				|| /^initiali[sz]ed[.!]?$/i.test(message)
+				|| /^\*+\s*App has initiali[sz]ed\.\s*\*+$/i.test(message)
+				|| /^fetch initial values in \d+ ms$/i.test(message)
+				|| /^(?:Registering|registered) Now video stream \([^\r\n]*\)$/i.test(message);
+		}
+
+		function parseDiagnosticJson(text)
+		{
+			const trimmed = text.trim();
+			const cleaned = trimmed.replace(/}\s*switchbot-diagnostic-log\.json(?:\.gz)?$/, '}');
+			let repaired = cleaned !== trimmed;
+			let inString = false;
+			let escaped = false;
+			let normalized = '';
+			for (const character of cleaned)
+			{
+				const code = character.charCodeAt(0);
+				if (inString && code < 32)
+				{
+					repaired = true;
+					continue;
+				}
+				normalized += character;
+				if (escaped) escaped = false;
+				else if (inString && character === '\\') escaped = true;
+				else if (character === '"') inString = !inString;
+			}
+			return { data: JSON.parse(normalized), repaired };
+		}
+
+		function parseLog(text)
+		{
+			if (text.length > 10 * 1024 * 1024) throw new Error('Log exceeds the 10 MiB limit.');
+			if (text.trimStart().startsWith('{'))
+			{
+				const parsed = parseDiagnosticJson(text);
+				const { data } = parsed;
+				if (data.format !== 'switchbot-diagnostic-log' || data.version !== 1 || !Array.isArray(data.entries))
+				{
+					throw new Error('Unsupported diagnostic JSON format.');
+				}
+				if ((data.email !== undefined && (typeof data.email !== 'string' || data.email.length > 500))
+					|| (data.description !== undefined && (typeof data.description !== 'string' || data.description.length > 5000)))
+				{
+					throw new Error('Invalid diagnostic report contact or description.');
+				}
+				for (const entry of data.entries)
+				{
+					if (!entry || typeof entry.message !== 'string' || typeof entry.timestamp !== 'string'
+						|| !Number.isFinite(Date.parse(entry.timestamp)) || !Number.isInteger(entry.level)
+						|| entry.level < 0 || entry.level > 4 || !['hub', 'ble', 'esp32', 'all'].includes(entry.source)
+						|| (entry.detail !== undefined && typeof entry.detail !== 'string')
+						|| (entry.group && (typeof entry.group.label !== 'string'
+							|| !['string', 'number'].includes(typeof entry.group.id))))
+					{
+						throw new Error('Invalid diagnostic entry.');
+					}
+				}
+				const devices = Array.isArray(data.devices) ? data.devices : [];
+				if (devices.some((device) => !device || !Array.isArray(device.aliases)
+					|| device.aliases.some((alias) => typeof alias !== 'string')))
+				{
+					throw new Error('Invalid diagnostic device metadata.');
+				}
+				return { entries: data.entries, devices, exact: true, repaired: parsed.repaired, email: data.email || '', description: data.description || '' };
+			}
+
+			const normalized = text.replace(/\r\n/g, '\n');
+			const markers = [...normalized.matchAll(/^\* (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\s*\n/gm)];
+			if (!markers.length) throw new Error('No dated SwitchBot log entries found.');
+			const entries = markers.map((marker, index) => {
+				let message = normalized.slice(marker.index + marker[0].length, index + 1 < markers.length ? markers[index + 1].index : normalized.length).trim();
+				const error = message.startsWith('!!!!!!');
+				message = message.replace(/^(?:\* |!!!!!! ?)/, '');
+				let source = 'unknown';
+				if (/\bESP32\b|\[esp32/i.test(message)) source = 'esp32';
+				else if (/\bBLE\b|\[advertisement\/ble\]/i.test(message)) source = 'ble';
+				else if (/\bOAuth2\b|\bHub\b|\[req\].*api\.switch-bot\.com/i.test(message)) source = 'hub';
+				let detail = '';
+				if (/^\[res\]/.test(message))
+				{
+					const detailAt = message.search(/\n\s*[[{]/);
+					if (detailAt >= 0)
+					{
+						detail = message.slice(detailAt + 1);
+						message = message.slice(0, detailAt);
+					}
+				}
+				return { timestamp: marker[1], message, detail, error, level: error ? 0 : null, source, group: null };
+			});
+			const pending = new Map();
+			let sequence = 0;
+			for (const entry of entries)
+			{
+				const timing = entry.message.match(/^OAuth2 (command|status) #(\d+) (started|completed|failed) for ([^\s]+)/);
+				if (timing)
+				{
+					const key = `${timing[1]}:${timing[2]}:${timing[4]}`;
+					if (timing[3] === 'started')
+					{
+						pending.set(key, { id: `text:${++sequence}`, label: `OAuth2 ${timing[1]} ${timing[4]}`, device: timing[4] });
+					}
+					entry.group = pending.get(key) || null;
+					if (timing[3] !== 'started') pending.delete(key);
+				}
+				else
+				{
+					const device = entry.message.match(/\/devices\/([^/?\s]+)|^\[res\] OAuth2 ([^:\s]+):/);
+					if (device)
+					{
+						const candidates = [...pending.values()].filter((group) => group.device === (device[1] || device[2]));
+						if (candidates.length === 1) entry.group = candidates[0];
+					}
+				}
+			}
+			return { entries, devices: [], exact: false };
+		}
+
+		function filterEntries(data, options)
+		{
+			const matchingDevices = data.devices.filter((device) => String(device[options.filterType] || '').toLowerCase() === options.filterValue.toLowerCase()
+				|| (options.filterType === 'deviceType' && String(device.driverId || '').toLowerCase() === options.filterValue.toLowerCase()));
+			const needle = options.search.toLowerCase();
+			return data.entries.filter((entry) => {
+				const text = `${entry.message}\n${entry.detail || ''}\n${entry.group ? entry.group.label : ''}`.toLowerCase();
+				if (needle && !text.includes(needle)) return false;
+				if (entry.level === 0) return true;
+				if (entry.level === null)
+				{
+					if (options.level < 2 && !(options.level === 1 && /webhook|advertisement\/ble/i.test(entry.message))) return false;
+				}
+				else if (entry.level > options.level || (entry.level === 1 && options.level !== 1 && options.level !== 4)) return false;
+				if (!(options.source === 'all' || options.source === entry.source
+					|| (options.source === 'ble' && entry.source === 'esp32')
+					|| (options.source === 'ble-homey' && entry.source === 'ble'))) return false;
+				if (options.filterType !== 'none' && options.filterValue)
+				{
+					if (data.exact && !matchingDevices.length) return false;
+					const compact = text.replace(/[^a-z0-9]/g, '');
+					const aliases = matchingDevices.length ? matchingDevices.flatMap((device) => device.aliases) : [options.filterValue];
+					if (!aliases.some((alias) => {
+						const value = alias.toLowerCase();
+						const compactValue = value.replace(/[^a-z0-9]/g, '');
+						return text.includes(value) || (compactValue.length >= 6 && compact.includes(compactValue));
+					})) return false;
+				}
+				return true;
+			}).map((entry) => ({
+				...entry,
+				message: entry.message + ((options.level >= 3 && entry.detail) ? `\n${entry.detail}` : ''),
+			}));
+		}
+
+		async function readLogFile(file)
+		{
+			if (file.size > 10 * 1024 * 1024) throw new Error('Log exceeds the 10 MiB limit.');
+			let stream = file.stream();
+			if (/\.gz$/i.test(file.name))
+			{
+				if (typeof DecompressionStream === 'undefined')
+				{
+					throw new Error('This browser cannot open gzip files. Decompress the attachment first, then open the JSON file.');
+				}
+				stream = stream.pipeThrough(new DecompressionStream('gzip'));
+			}
+			const reader = stream.getReader();
+			const decoder = new TextDecoder();
+			let bytes = 0;
+			let text = '';
+			try
+			{
+				for (;;)
+				{
+					const { value, done } = await reader.read();
+					if (done) break;
+					bytes += value.byteLength;
+					if (bytes > 10 * 1024 * 1024)
+					{
+						await reader.cancel();
+						throw new Error('Expanded log exceeds the 10 MiB limit.');
+					}
+					text += decoder.decode(value, { stream: true });
+				}
+				return text + decoder.decode();
+			}
+			finally
+			{
+				reader.releaseLock();
+			}
+		}
+
+		const controls = {};
+		for (const id of ['file', 'copy', 'grouped', 'paste', 'loadPaste', 'level', 'source', 'filterType', 'filterValue', 'search',
+			'deviceValues', 'status', 'output', 'reportInfo', 'reportEmail', 'reportDescription'])
+		{
+			controls[id] = document.getElementById(id);
+		}
+		let data = { entries: [], devices: [], exact: true };
+		let expanded = new Set();
+		let filteredText = '';
+		let loadSequence = 0;
+
+		function showStatus(message, error = false)
+		{
+			controls.status.textContent = message;
+			controls.status.classList.toggle('error', error);
+		}
+
+		function createDetails(key, title, parent)
+		{
+			const details = document.createElement('details');
+			const summary = document.createElement('summary');
+			const content = document.createElement('div');
+			summary.textContent = title;
+			details.open = expanded.has(key);
+			details.addEventListener('toggle', () => {
+				if (!details.isConnected) return;
+				if (details.open) expanded.add(key);
+				else expanded.delete(key);
+			});
+			details.append(summary, content);
+			parent.appendChild(details);
+			return content;
+		}
+
+		function render()
+		{
+			const entries = filterEntries(data, {
+				level: Number(controls.level.value),
+				source: controls.source.value,
+				filterType: controls.filterType.value,
+				filterValue: controls.filterValue.value.trim(),
+				search: controls.search.value,
+			});
+			filteredText = entries.map((entry) => `\n* ${entry.timestamp}\n${entry.error ? '!!!!!!' : '*'} ${entry.message}\n`).join('');
+			controls.output.replaceChildren();
+			if (!controls.grouped.checked)
+			{
+				const pre = document.createElement('pre');
+				pre.textContent = filteredText;
+				controls.output.appendChild(pre);
+			}
+			else
+			{
+				const groups = new Map();
+				for (const entry of entries)
+				{
+					const group = isInitialization(entry) ? { id: 'initialization', label: 'Initialization' } : entry.group;
+					let parent = controls.output;
+					if (group)
+					{
+						if (!groups.has(group.id)) groups.set(group.id, createDetails(group.id, group.label, controls.output));
+						parent = groups.get(group.id);
+					}
+					const lines = entry.message.split(/\r?\n/);
+					const pre = document.createElement('pre');
+					if (lines.length > 1)
+					{
+						parent = createDetails(`entry:${entry.timestamp}:${entry.message}`, `${entry.error ? '!!!!!!' : '*'} ${lines[0]}`, parent);
+						pre.textContent = `\n* ${entry.timestamp}\n${lines.slice(1).join('\n')}\n`;
+					}
+					else pre.textContent = `\n* ${entry.timestamp}\n${entry.error ? '!!!!!!' : '*'} ${entry.message}\n`;
+					parent.appendChild(pre);
+				}
+			}
+			const repairNotice = data.repaired ? ' Pasted JSON repaired: unescaped control characters and/or appended attachment filename removed. Load the original attachment for exact content.' : '';
+			const metadataNotice = data.exact ? 'Structured metadata: accurate filtering.'
+				: 'Plain text: sources inferred; unknown levels cannot be filtered precisely. Missing or previously truncated data cannot be restored.';
+			showStatus(`${entries.length} of ${data.entries.length} entries shown. ${metadataNotice}${repairNotice}`);
+		}
+
+		function updateDeviceValues()
+		{
+			controls.deviceValues.replaceChildren();
+			const values = new Set(data.devices.map((device) => (controls.filterType.value === 'deviceType' ? (device.driverId || device.deviceType) : device[controls.filterType.value])).filter((value) => typeof value === 'string' && value));
+			if (controls.filterType.value === 'identifier')
+			{
+				for (const entry of data.entries)
+				{
+					for (const match of entry.message.matchAll(/\b(?:[A-F0-9]{2}:){5}[A-F0-9]{2}\b|\b[A-F0-9]{12}\b/gi)) values.add(match[0]);
+				}
+			}
+			for (const value of [...values].sort())
+			{
+				const option = document.createElement('option');
+				option.value = value;
+				controls.deviceValues.appendChild(option);
+			}
+		}
+
+		function load(text)
+		{
+			try
+			{
+				data = parseLog(text);
+				expanded = new Set();
+				controls.reportInfo.hidden = !data.email && !data.description;
+				controls.reportEmail.textContent = data.email || 'Not supplied';
+				controls.reportDescription.textContent = data.description || 'Not supplied';
+				updateDeviceValues();
+				render();
+			}
+			catch (err)
+			{
+				showStatus(`Unable to load log: ${err.message}`, true);
+			}
+		}
+
+		controls.file.addEventListener('change', async () => {
+			const file = controls.file.files[0];
+			const sequence = ++loadSequence;
+			if (!file) return;
+			try
+			{
+				const text = await readLogFile(file);
+				if (sequence === loadSequence) load(text);
+			}
+			catch (err)
+			{
+				if (sequence === loadSequence) showStatus(`Unable to read file: ${err.message}`, true);
+			}
+		});
+		controls.loadPaste.addEventListener('click', () => { loadSequence++; load(controls.paste.value); });
+		for (const id of ['level', 'source', 'grouped'])
+		{
+			controls[id].addEventListener('change', render);
+		}
+		controls.filterType.addEventListener('change', () => { updateDeviceValues(); render(); });
+		for (const id of ['filterValue', 'search'])
+		{
+			controls[id].addEventListener('input', render);
+		}
+		controls.copy.addEventListener('click', async () => {
+			try
+			{
+				await navigator.clipboard.writeText(filteredText);
+				showStatus('Filtered log copied.');
+			}
+			catch (err)
+			{
+				showStatus('Clipboard access unavailable. Select the output text and use Copy or Ctrl+C.', true);
+			}
+		});
+	</script>
+</body>
+</html>

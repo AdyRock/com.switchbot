@@ -262,17 +262,29 @@
 				<div id="logSettingsSummary" class="log-settings-summary"></div>
 				<button id="openLogSettings" class="homey-button-small" type="button" data-i18n="settings.logSettings" title="settings.logSettings"></button>
 			</div>
-			<p>
+			<p class="log-actions">
 				<button id="clearInfoLog" class="homey-button-small" data-i18n="settings.clear" title="settings.clear"></button>
 				<button id="sendInfoLog" class="homey-button-small" data-i18n="settings.send" title="settings.send"></button>
+				<label class="log-group-toggle" for="groupLogTransactions">
+					<input type="checkbox" id="groupLogTransactions" />
+					<span data-i18n="settings.logViewGrouped"></span>
+				</label>
 			</p>
-			<div class="field row">
+			<div id="logViewPanel" class="field row log-view-panel">
 				<textarea id="infoLog" class="homey-form-textarea" wrap="off" title="settings.diagnosticsLog" aria-label="settings.diagnosticsLog"></textarea>
+				<div id="groupedInfoLog" class="grouped-info-log" hidden></div>
 			</div>
 		</fieldset>
 		<div id="logSettingsModal" class="log-settings-modal" role="dialog" aria-modal="true" aria-labelledby="logSettingsTitle">
 			<div class="log-settings-panel">
 				<h2 id="logSettingsTitle" data-i18n="settings.logSettings"></h2>
+				<div class="field row">
+					<label for="diagnosticLoggingEnabled">
+						<input type="checkbox" id="diagnosticLoggingEnabled" />
+						<span data-i18n="settings.diagnosticLoggingEnabled"></span>
+					</label>
+					<p data-i18n="settings.diagnosticLoggingHint"></p>
+				</div>
 				<div class="field row">
 					<label class="homey-form-label" for="logLevel"><span data-i18n="settings.logLevel"></span></label>
 					<select class="homey-form-select" id="logLevel" title="settings.logLevel" aria-label="settings.logLevel">
@@ -313,6 +325,24 @@
 					<button id="saveLogSettings" class="homey-button-small" type="button" data-i18n="settings.save"></button>
 				</div>
 			</div>
+		</div>
+		<div id="sendLogModal" class="log-settings-modal" role="dialog" aria-modal="true" aria-labelledby="sendLogTitle">
+			<form id="sendLogForm" class="log-settings-panel">
+				<h2 id="sendLogTitle" data-i18n="settings.sendLogTitle"></h2>
+				<p data-i18n="settings.sendLogHint"></p>
+				<div class="field row">
+					<label for="sendLogContact" data-i18n="settings.sendLogContact"></label>
+					<input id="sendLogContact" class="homey-form-input" type="text" maxlength="500" required />
+				</div>
+				<div class="field row">
+					<label for="sendLogDescription" data-i18n="settings.sendLogDescription"></label>
+					<textarea id="sendLogDescription" class="homey-form-textarea" rows="5" maxlength="5000" required></textarea>
+				</div>
+				<div class="log-settings-actions">
+					<button id="cancelSendLog" class="homey-button-small" type="button" data-i18n="settings.cancel"></button>
+					<button id="confirmSendLog" class="homey-button-small" type="submit" data-i18n="settings.send"></button>
+				</div>
+			</form>
 		</div>
 	</div>
 
@@ -393,6 +423,13 @@
 
 		var detectedDevicesElement = document.getElementById('detectedDevices');
 		var infoLogElement = document.getElementById('infoLog');
+		var groupedInfoLogElement = document.getElementById('groupedInfoLog');
+		var logViewPanelElement = document.getElementById('logViewPanel');
+		var groupLogTransactionsElement = document.getElementById('groupLogTransactions');
+		var diagnosticLoggingEnabledElement = document.getElementById('diagnosticLoggingEnabled');
+		var currentLogSnapshot = { log: '', entries: [] };
+		var expandedLogGroups = new Set();
+		var pendingLogRefresh = false;
 		var logLevelElement = document.getElementById('logLevel');
 		var logSourceElement = document.getElementById('logSource');
 		var logFilterTypeElement = document.getElementById('logFilterType');
@@ -406,6 +443,12 @@
 		var logFilterOptions = {};
 		var clearInfoLogElement = document.getElementById('clearInfoLog');
 		var sendInfoLogElement = document.getElementById('sendInfoLog');
+		var sendLogModalElement = document.getElementById('sendLogModal');
+		var sendLogFormElement = document.getElementById('sendLogForm');
+		var sendLogContactElement = document.getElementById('sendLogContact');
+		var sendLogDescriptionElement = document.getElementById('sendLogDescription');
+		var confirmSendLogElement = document.getElementById('confirmSendLog');
+		var cancelSendLogElement = document.getElementById('cancelSendLog');
 
 		var getDeviceLogElement = document.getElementById('getDeviceLog');
 		var hubAuthLoginElement = document.getElementById('hubAuthLogin');
@@ -1928,6 +1971,9 @@
 			const summaryText = document.createElement('div');
 			summaryText.className = 'log-settings-summary-text';
 			summaryText.textContent = [
+				diagnosticLoggingEnabledElement.checked
+					? translateSetting('settings.diagnosticLoggingOn', 'Logging enabled')
+					: translateSetting('settings.diagnosticLoggingOff', 'Logging disabled'),
 				`${translateSetting('settings.level', 'Level')}: ${getSelectedText(logLevelElement)}`,
 				`${translateSetting('settings.source', 'Source')}: ${getSelectedText(logSourceElement)}`,
 				`${translateSetting('settings.filter', 'Filter')}: ${filterSummary}`,
@@ -1959,24 +2005,29 @@
 				}
 				logFilterOptions = options || {};
 
-				Homey.get('logLevel', function (levelErr, logLevel)
+				Homey.get('diagnosticLoggingEnabled', function (enabledErr, enabled)
 				{
-					if (levelErr) return Homey.alert(levelErr);
-					logLevelElement.value = String(logLevel === null ? 0 : logLevel);
-					Homey.get('logSource', function (sourceErr, logSource)
+					if (enabledErr) return Homey.alert(enabledErr);
+					diagnosticLoggingEnabledElement.checked = enabled === true;
+					Homey.get('logLevel', function (levelErr, logLevel)
 					{
-						if (sourceErr) return Homey.alert(sourceErr);
-						logSourceElement.value = logSource || 'all';
-						Homey.get('logFilterType', function (typeErr, filterType)
+						if (levelErr) return Homey.alert(levelErr);
+						logLevelElement.value = String(logLevel === null ? 0 : logLevel);
+						Homey.get('logSource', function (sourceErr, logSource)
 						{
-							if (typeErr) return Homey.alert(typeErr);
-							logFilterTypeElement.value = filterType || 'none';
-							Homey.get('logFilterValue', function (valueErr, filterValue)
+							if (sourceErr) return Homey.alert(sourceErr);
+							logSourceElement.value = logSource || 'all';
+							Homey.get('logFilterType', function (typeErr, filterType)
 							{
-								if (valueErr) return Homey.alert(valueErr);
-								populateLogFilterValues(filterValue || '');
-								updateLogSettingsSummary();
-								if (callback) callback();
+								if (typeErr) return Homey.alert(typeErr);
+								logFilterTypeElement.value = filterType || 'none';
+								Homey.get('logFilterValue', function (valueErr, filterValue)
+								{
+									if (valueErr) return Homey.alert(valueErr);
+									populateLogFilterValues(filterValue || '');
+									updateLogSettingsSummary();
+									if (callback) callback();
+								});
 							});
 						});
 					});
@@ -2003,6 +2054,7 @@
 				['logSource', logSourceElement.value],
 				['logFilterType', logFilterTypeElement.value],
 				['logFilterValue', logFilterTypeElement.value === 'none' ? '' : logFilterValueElement.value],
+				['diagnosticLoggingEnabled', diagnosticLoggingEnabledElement.checked],
 			];
 			let pending = settings.length;
 			for (const [key, value] of settings)
@@ -2019,9 +2071,190 @@
 					{
 						updateLogSettingsSummary();
 						closeLogSettings();
+						refreshInfoLog();
 					}
 				});
 			}
+		}
+
+		function renderInfoLog(snapshot, force = false)
+		{
+			currentLogSnapshot = snapshot || { log: '', entries: [] };
+			if (!force && hasSelectedLogText())
+			{
+				pendingLogRefresh = true;
+				return;
+			}
+			pendingLogRefresh = false;
+			infoLogElement.value = currentLogSnapshot.log || '';
+			const grouped = groupLogTransactionsElement.checked;
+			infoLogElement.hidden = grouped;
+			groupedInfoLogElement.hidden = !grouped;
+			resizeLogPanel();
+			if (!grouped) return;
+			const entries = (currentLogSnapshot.entries || []).map((entry) => {
+				if (isInitializationLogEntry(entry))
+				{
+					return {
+						...entry,
+						group: { id: 'initialization', label: translateSetting('settings.logInitialization', 'Initialization') },
+					};
+				}
+				return entry;
+			});
+			const retainedKeys = new Set();
+			for (const entry of entries)
+			{
+				if (entry.group) retainedKeys.add(entry.group.id);
+				if (entry.message.includes('\n')) retainedKeys.add(logEntryExpansionKey(entry));
+			}
+			for (const key of expandedLogGroups)
+			{
+				if (!retainedKeys.has(key)) expandedLogGroups.delete(key);
+			}
+			groupedInfoLogElement.replaceChildren();
+			const groups = new Map();
+			for (const entry of entries)
+			{
+				if (!entry.group)
+				{
+					appendLogEntry(groupedInfoLogElement, entry);
+					continue;
+				}
+				let group = groups.get(entry.group.id);
+				if (!group)
+				{
+					const details = document.createElement('details');
+					const summary = document.createElement('summary');
+					const content = document.createElement('div');
+					details.open = expandedLogGroups.has(entry.group.id);
+					details.addEventListener('toggle', () => {
+						if (details.open) expandedLogGroups.add(entry.group.id);
+						else expandedLogGroups.delete(entry.group.id);
+					});
+					summary.textContent = entry.group.label;
+					details.appendChild(summary);
+					details.appendChild(content);
+					groupedInfoLogElement.appendChild(details);
+					group = { content };
+					groups.set(entry.group.id, group);
+				}
+				appendLogEntry(group.content, entry);
+			}
+		}
+
+		function isInitializationLogEntry(entry)
+		{
+			if (entry.error) return false;
+			const message = entry.message.trim();
+			return /\bhas been initiali[sz](?:ed|ing)[.!]?\s*$/i.test(message)
+				|| /^initiali[sz]ed[.!]?$/i.test(message)
+				|| /^\*+\s*App has initiali[sz]ed\.\s*\*+$/i.test(message)
+				|| /^fetch initial values in \d+ ms$/i.test(message)
+				|| /^(?:Registering|registered) Now video stream \([^\r\n]*\)$/i.test(message);
+		}
+
+		function appendLogEntry(container, entry)
+		{
+			const lines = entry.message.split(/\r?\n/);
+			const text = `\n* ${entry.timestamp}\n${entry.error ? '!!!!!!' : '*'} ${entry.message}\n`;
+			if (lines.length === 1)
+			{
+				const item = document.createElement('pre');
+				item.textContent = text;
+				container.appendChild(item);
+				return;
+			}
+			const key = logEntryExpansionKey(entry);
+			const details = document.createElement('details');
+			const summary = document.createElement('summary');
+			const content = document.createElement('pre');
+			summary.textContent = `${entry.error ? '!!!!!!' : '*'} ${lines[0]}`;
+			content.textContent = `\n* ${entry.timestamp}\n${lines.slice(1).join('\n')}\n`;
+			details.open = expandedLogGroups.has(key);
+			details.addEventListener('toggle', () => {
+				if (details.open) expandedLogGroups.add(key);
+				else expandedLogGroups.delete(key);
+			});
+			details.appendChild(summary);
+			details.appendChild(content);
+			container.appendChild(details);
+		}
+
+		function logEntryExpansionKey(entry)
+		{
+			return `entry:${entry.timestamp}:${entry.source}:${entry.message}`;
+		}
+
+		function hasSelectedLogText()
+		{
+			if (!groupLogTransactionsElement.checked)
+			{
+				return document.activeElement === infoLogElement && infoLogElement.selectionStart !== infoLogElement.selectionEnd;
+			}
+			const selection = window.getSelection();
+			return selection && !selection.isCollapsed
+				&& (groupedInfoLogElement.contains(selection.anchorNode) || groupedInfoLogElement.contains(selection.focusNode));
+		}
+
+		function resumeLogRefresh()
+		{
+			if (pendingLogRefresh && !hasSelectedLogText()) renderInfoLog(currentLogSnapshot);
+		}
+
+		function resizeLogPanel()
+		{
+			if (logViewPanelElement.getClientRects().length)
+			{
+				const height = Math.max(120, window.innerHeight - logViewPanelElement.getBoundingClientRect().top - 60);
+				logViewPanelElement.style.height = `${height}px`;
+				infoLogElement.style.height = `${height}px`;
+				groupedInfoLogElement.style.height = `${height}px`;
+			}
+		}
+
+		function refreshInfoLog()
+		{
+			homeyInstance.api('GET', '/getLogEntries/', {}, function (err, result)
+			{
+				if (err) return homeyInstance.alert(err);
+				renderInfoLog(result);
+			});
+		}
+
+		function closeSendLog()
+		{
+			if (confirmSendLogElement.disabled) return;
+			sendLogModalElement.classList.remove('open');
+			sendInfoLogElement.focus();
+		}
+
+		function submitInfoLog(event)
+		{
+			event.preventDefault();
+			if (confirmSendLogElement.disabled || !sendLogFormElement.reportValidity()) return;
+			const contact = sendLogContactElement.value.trim();
+			const description = sendLogDescriptionElement.value.trim();
+			if (!contact || !description)
+			{
+				homeyInstance.alert(translateSetting('settings.sendLogRequired', 'Provide contact information and describe the issue.'));
+				return;
+			}
+			confirmSendLogElement.disabled = true;
+			cancelSendLogElement.disabled = true;
+			homeyInstance.api('POST', '/sendInfoLog/', { contact, description }, function (err, result)
+			{
+				confirmSendLogElement.disabled = false;
+				cancelSendLogElement.disabled = false;
+				if (err || !result || result.message !== 'OK')
+				{
+					homeyInstance.alert(err || translateSetting('settings.sendLogFailed', 'Unable to send the log. Please try again.'));
+					return;
+				}
+				closeSendLog();
+				sendLogFormElement.reset();
+				homeyInstance.alert(translateSetting('settings.logSentSuccessfully', 'Log sent successfully'));
+			});
 		}
 
 		// a method named 'onHomeyReady' must be present in your code
@@ -2099,7 +2332,7 @@
 				{
 					Homey.set('deviceMode', 'esp32');
 					applyDeviceModeVisibility('esp32');
-					if (currentTabPage !== 'esp32Hubs') document.getElementById('esp32HubsTab').click();
+					if (currentTabPage !== 'esp32Hubs' && currentTabPage !== 'log') document.getElementById('esp32HubsTab').click();
 				}
 			});
 			refreshESP32HubsElement.addEventListener('click', refreshESP32Hubs);
@@ -2246,24 +2479,16 @@
 				});
 			}
 
-			Homey.api('GET', '/getLog/',
-				{
-					notify: true
-				}, function (err, result)
-			{
-				if (err)
-				{
-					Homey.alert(err);
-				}
-				else
-				{
-					infoLogElement.value = result;
-				}
-			});
+			refreshInfoLog();
+			groupLogTransactionsElement.addEventListener('change', () => renderInfoLog(currentLogSnapshot, true));
+			document.addEventListener('selectionchange', resumeLogRefresh);
+			infoLogElement.addEventListener('select', resumeLogRefresh);
+			infoLogElement.addEventListener('blur', resumeLogRefresh);
+			window.addEventListener('resize', resizeLogPanel);
 
 			Homey.on('com.switchbot.logupdated', function (data)
 			{
-				infoLogElement.value = data.log;
+				renderInfoLog(data);
 			});
 
 			Homey.on('com.switchbot.detectedDevicesUpdated', function (data)
@@ -2444,33 +2669,24 @@
 
 			sendInfoLogElement.addEventListener('click', function (e)
 			{
-				if (infoLogElement.value.length < 15)
+				Homey.api('GET', '/getLogEntries/?fullExport=true', {}, function (err, snapshot)
 				{
-					return Homey.alert(t('settings.noDataToSend', 'No Data to send'));
-				}
-
-				Homey.confirm(t('settings.confirmSendInfoLog', 'Send the information log contents to the developer?'), null, function (e, ok)
-				{
-					if (ok)
+					if (err) return Homey.alert(err);
+					if (!snapshot || !snapshot.entries.length)
 					{
-						waitCursor(true);
-						Homey.api('POST', '/sendInfoLog/',
-							{
-								notify: true
-							}, function (err, result)
-						{
-							if (err)
-							{
-								Homey.alert(err);
-							}
-							else
-							{
-								Homey.alert(t('settings.logSentSuccessfully', 'Log sent successfully'));
-							}
-							waitCursor(false);
-						});
+						return Homey.alert(t('settings.noDataToSend', 'No Data to send'));
 					}
+					sendLogModalElement.classList.add('open');
+					sendLogContactElement.focus();
 				});
+			});
+			sendLogFormElement.addEventListener('submit', submitInfoLog);
+			cancelSendLogElement.addEventListener('click', closeSendLog);
+			sendLogModalElement.addEventListener('click', (event) => {
+				if (event.target === sendLogModalElement) closeSendLog();
+			});
+			document.addEventListener('keydown', (event) => {
+				if (event.key === 'Escape' && sendLogModalElement.classList.contains('open')) closeSendLog();
 			});
 
 			clearInfoLogElement.addEventListener('click', function (e)
@@ -2486,7 +2702,8 @@
 					}
 					else
 					{
-						infoLogElement.value = "";
+						expandedLogGroups.clear();
+						renderInfoLog({ log: '', entries: [] }, true);
 					}
 				});
 			});
@@ -2678,9 +2895,7 @@
 			{
 				loadLogSettings();
 
-				// Make the log text area fill the page
-				infoLogElement.style.width = infoLogElement.parentElement.clientWidth + 'px';
-				infoLogElement.style.height = (window.innerHeight - infoLogElement.offsetTop - 60) + 'px';
+				resizeLogPanel();
 			}
 			else if (tabPage == 'detected')
 			{

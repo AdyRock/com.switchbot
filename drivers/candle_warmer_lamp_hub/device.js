@@ -14,7 +14,7 @@ class CandleWarmerLampHubDevice extends LightHubDevice
 	{
 		await super.onInit();
 
-		this.log('CandleWarmerLampHubDevice has been initialising');
+		this.log('CandleWarmerLampHubDevice has been initialized');
 	}
 
 }

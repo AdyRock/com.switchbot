@@ -12,11 +12,13 @@ const Homey = require('homey');
 const fs = require('fs').promises;
 const path = require('path');
 const tls = require('tls');
+const zlib = require('zlib');
 const { OAuth2App } = require('homey-oauth2app');
 const nodemailer = require('nodemailer');
 const HubInterface = require('./lib/hub_interface');
 const BLEHubInterface = require('./lib/ble_hub_interface');
 const SwitchBotOAuth2Client = require('./lib/SwitchBotOAuth2Client');
+const DiagnosticLog = require('./lib/diagnostic_log');
 
 // The diagnostic mail server presents a long-lived self-signed certificate
 // (Synology, valid 2020-04-01 to 2039-12-18), so public CA validation cannot
@@ -480,12 +482,21 @@ class MyApp extends OAuth2App
 		// Redact known query/body secret patterns.
 		sanitized = sanitized
 			.replace(/https:\/\/(?:camera-images|kvs-event-shortcut)-[a-z0-9-]+\.s3[.-][a-z0-9-]+\.amazonaws\.com\/[^\s"\\]*/gi, '[redacted camera image URL]')
+			.replace(/https:\/\/[^\s"\\]*[?&]X-Amz-(?:Signature|Credential|Security-Token)=[^\s"\\]*/gi, '[redacted signed URL]')
 			.replace(/([?&]client_id=)[^&\s]+/gi, '$1***')
 			.replace(/([?&]client_secret=)[^&\s]+/gi, '$1***')
 			.replace(/([?&]code=)[^&\s]+/gi, '$1***')
 			.replace(/([?&]token=)[^&\s]+/gi, '$1***')
 			.replace(/(Authorization\s*:\s*Bearer\s+)[^\s]+/gi, '$1***')
-			.replace(/("Authorization"\s*:\s*"Bearer\s+)[^"]+(")/gi, '$1***$2');
+			.replace(/("(?:authorization|access_token|refresh_token|client_secret|openToken|openSecret|sign)"\s*:\s*")[^"]*(")/gi, '$1***$2');
+
+		for (const secret of [this.openToken, this.openSecret])
+		{
+			if (typeof secret === 'string' && secret.length > 0)
+			{
+				sanitized = sanitized.split(secret).join('***');
+			}
+		}
 
 		// Redact env.json values if they accidentally appear in logs.
 		const env = Homey && Homey.env ? Homey.env : {};
@@ -570,6 +581,10 @@ class MyApp extends OAuth2App
 
 	handleLogMessage(message, ...optionalParams)
 	{
+		if (!this.diagnosticLoggingEnabled && !this.isTemporaryDiagnosticsActive())
+		{
+			return true;
+		}
 		const logMessage = optionalParams
 			.map((param) => this.varToString(param))
 			.join(' ');
@@ -657,6 +672,9 @@ class MyApp extends OAuth2App
 	 */
 	async onOAuth2Init()
 	{
+		this.diagnosticLoggingEnabled = this.homey.settings.get('diagnosticLoggingEnabled') === true;
+		this.diagnosticLog = null;
+		this.diagnosticTransactionSequence = 0;
 		this.overrideLoggingMethods();
 		this.installProcessErrorGuards();
 
@@ -668,7 +686,6 @@ class MyApp extends OAuth2App
 			this.safeSetSetting('logLevel', this.logLevel);
 		}
 
-		this.diagLog = '';
 		this.deviceStatusLog = '';
 		this.openToken = this.homey.settings.get('openToken');
 		this.openSecret = this.homey.settings.get('openSecret');
@@ -717,7 +734,7 @@ class MyApp extends OAuth2App
 			+ `  OAuth2:\r\n    session = ${hasOAuth2Session ? 'available' : 'not provided'}.\r\n`
 			+ '----------------------------------', 0, 'hub', false);
 
-		if (this.logLevel >= 0)
+		if (this.diagnosticLoggingEnabled)
 		{
 			this.enableOAuth2Debug();
 		}
@@ -812,14 +829,20 @@ class MyApp extends OAuth2App
 				if (setting === 'logLevel')
 				{
 					this.logLevel = this.homey.settings.get('logLevel');
-					if (this.logLevel > 2)
+				}
+				else if (setting === 'diagnosticLoggingEnabled')
+				{
+					this.diagnosticLoggingEnabled = this.homey.settings.get(setting) === true;
+					if (this.diagnosticLoggingEnabled)
 					{
-						this.homey.app.enableOAuth2Debug();
+						this.enableOAuth2Debug();
 					}
 					else
 					{
-						this.homey.app.disableOAuth2Debug();
+						this.diagnosticLog = null;
+						this.disableOAuth2Debug();
 					}
+					this.scheduleDiagnosticLogUpdate();
 				}
 				else if ((setting === 'openToken') || (setting === 'openSecret'))
 				{
@@ -1922,13 +1945,13 @@ class MyApp extends OAuth2App
 		return { message: response.messageId || 'OK' };
 	}
 
-	matchesLogDeviceFilter(message)
+	createLogDeviceMatcher()
 	{
 		const filterType = this.homey.settings.get('logFilterType') || 'none';
 		const filterValue = String(this.homey.settings.get('logFilterValue') || '').trim();
 		if (filterType === 'none' || !filterValue)
 		{
-			return true;
+			return () => true;
 		}
 
 		const matchingDevices = this.getLogFilterDevices()
@@ -1936,95 +1959,152 @@ class MyApp extends OAuth2App
 				|| (filterType === 'deviceType' && device.driverId === filterValue));
 		if (matchingDevices.length === 0)
 		{
-			return false;
+			return () => false;
 		}
 
-		const normalizedMessage = String(message).toLowerCase();
-		const compactMessage = normalizedMessage.replace(/[^a-z0-9]/g, '');
-		return matchingDevices.some((device) => device.aliases.some((alias) => {
-			const normalizedAlias = alias.toLowerCase();
-			const compactAlias = normalizedAlias.replace(/[^a-z0-9]/g, '');
-			return normalizedMessage.includes(normalizedAlias) || (compactAlias.length >= 6 && compactMessage.includes(compactAlias));
-		}));
+		return (message) => {
+			const normalizedMessage = String(message).toLowerCase();
+			const compactMessage = normalizedMessage.replace(/[^a-z0-9]/g, '');
+			return matchingDevices.some((device) => device.aliases.some((alias) => {
+				const normalizedAlias = alias.toLowerCase();
+				const compactAlias = normalizedAlias.replace(/[^a-z0-9]/g, '');
+				return normalizedMessage.includes(normalizedAlias) || (compactAlias.length >= 6 && compactMessage.includes(compactAlias));
+			}));
+		};
 	}
 
-	updateLog(newMessage, errorLevel = 2, logSource = 'hub', markAsError = errorLevel === 0)
+	matchesLogDeviceFilter(message)
+	{
+		return this.createLogDeviceMatcher()(message);
+	}
+
+	withLogTransaction(label, operation)
+	{
+		if (!this.diagnosticLoggingEnabled || DiagnosticLog.transactionContext.getStore())
+		{
+			return operation();
+		}
+		const transaction = { id: ++this.diagnosticTransactionSequence, label: this.normalizeLogMessage(label) };
+		return DiagnosticLog.transactionContext.run(transaction, operation);
+	}
+
+	getDiagnosticLogSnapshot(fullExport = false)
+	{
+		if (!this.diagnosticLog)
+		{
+			return { log: '', entries: [] };
+		}
+		const temporary = !fullExport && this.isTemporaryDiagnosticsActive();
+		const selectedLevel = temporary ? 2 : this.homey.settings.get('logLevel');
+		const level = fullExport ? 4 : selectedLevel;
+		const source = fullExport || temporary ? 'all' : (this.homey.settings.get('logSource') || 'all');
+		const matchesDevice = fullExport || temporary ? () => true : this.createLogDeviceMatcher();
+		const entries = this.diagnosticLog.getEntries().filter((entry) => {
+			if (entry.level === 0) return true;
+			if (!fullExport && !temporary && entry.level === 1 && level !== 1 && level !== 4) return false;
+			const sourceMatches = source === 'all' || source === entry.source
+				|| (source === 'ble' && entry.source === 'esp32')
+				|| (source === 'ble-homey' && entry.source === 'ble');
+			return entry.level <= level && sourceMatches
+				&& matchesDevice(`${entry.message}\n${entry.detail || ''}\n${entry.group ? entry.group.label : ''}`);
+		}).map((entry) => ({
+			...entry,
+			message: entry.message + ((!temporary && level >= 3 && entry.detail) ? `\n${entry.detail}` : ''),
+			detail: undefined,
+		}));
+		const log = entries.map((entry) => `\r\n* ${entry.timestamp}\r\n${entry.error ? '!!!!!!' : '*'} ${entry.message}\r\n`).join('');
+		return { log, entries };
+	}
+
+	scheduleDiagnosticLogUpdate()
+	{
+		if (!this.homeyIP || this.diagnosticLogUpdateTimer) return;
+		this.diagnosticLogUpdateTimer = setTimeout(() => {
+			this.diagnosticLogUpdateTimer = null;
+			try
+			{
+				const result = this.homey.api.realtime('com.switchbot.logupdated', this.getDiagnosticLogSnapshot());
+				if (result && typeof result.catch === 'function')
+				{
+					result.catch((err) => this.originalError(`Realtime log update failed: ${err.message}`));
+				}
+			}
+			catch (err)
+			{
+				this.originalError(`Realtime log update failed: ${err.message}`);
+			}
+		}, 1000);
+	}
+
+	updateLog(newMessage, errorLevel = 2, logSource = 'hub', markAsError = errorLevel === 0, detail = '')
 	{
 		try
 		{
-			const message = this.normalizeLogMessage(newMessage);
-			this.logLevel = this.homey.settings.get('logLevel');
+			if (typeof errorLevel === 'string')
+			{
+				logSource = errorLevel;
+				errorLevel = 2;
+			}
 			const temporaryDiagnosticsActive = this.isTemporaryDiagnosticsActive();
-			const effectiveLogLevel = temporaryDiagnosticsActive ? 2 : this.logLevel;
-			const logFilter = temporaryDiagnosticsActive ? 'all' : (this.homey.settings.get('logSource') || 'all');
+			if (!this.diagnosticLoggingEnabled && !temporaryDiagnosticsActive)
+			{
+				this.diagnosticLog = null;
+				if (errorLevel === 0 && markAsError && this.originalError)
+				{
+					this.originalError(this.normalizeLogMessage(newMessage));
+				}
+				return;
+			}
+			if (!this.diagnosticLoggingEnabled && errorLevel > 2)
+			{
+				return;
+			}
+			const message = this.normalizeLogMessage(newMessage);
+			const normalizedDetail = detail ? this.normalizeLogMessage(detail) : '';
+			this.logLevel = this.homey.settings.get('logLevel');
 			if (logSource === 'ble' && BLEHubInterface.logSourceContext && BLEHubInterface.logSourceContext.getStore() === 'esp32')
 			{
 				logSource = 'esp32';
 			}
-			const sourceMatches = logFilter === 'all' || logFilter === logSource
-				|| (logFilter === 'ble' && logSource === 'esp32')
-				|| (logFilter === 'ble-homey' && logSource === 'ble');
-
-			if (!temporaryDiagnosticsActive && effectiveLogLevel !== 1 && errorLevel === 1)
+			if (!this.diagnosticLog)
 			{
-				// Only log webhook messages if log level is 1
-				return;
+				this.diagnosticLog = new DiagnosticLog();
 			}
-
-			if (errorLevel === 0 || (errorLevel <= effectiveLogLevel && sourceMatches && (temporaryDiagnosticsActive || this.matchesLogDeviceFilter(message))))
+			const transaction = DiagnosticLog.transactionContext.getStore();
+			this.diagnosticLog.append({
+				timestamp: new Date().toJSON(),
+				level: errorLevel,
+				source: logSource,
+				error: markAsError,
+				message,
+				detail: normalizedDetail,
+				group: transaction || null,
+			});
+			const effectiveLevel = temporaryDiagnosticsActive ? 2 : this.logLevel;
+			const filter = temporaryDiagnosticsActive ? 'all' : (this.homey.settings.get('logSource') || 'all');
+			const sourceMatches = filter === 'all' || filter === logSource
+				|| (filter === 'ble' && logSource === 'esp32')
+				|| (filter === 'ble-homey' && logSource === 'ble');
+			const visible = errorLevel === 0 || (errorLevel <= effectiveLevel
+				&& (errorLevel !== 1 || temporaryDiagnosticsActive || effectiveLevel === 1 || effectiveLevel === 4)
+				&& sourceMatches && (temporaryDiagnosticsActive || this.matchesLogDeviceFilter(message)));
+			if (temporaryDiagnosticsActive && visible)
 			{
-				if (temporaryDiagnosticsActive)
-				{
-					// Homey Cloud diagnostic reports retain error output by default.
-					this.originalError(message);
-				}
-				else
-				{
-					this.originalLog(message);
-				}
-				const nowTime = new Date(Date.now());
-
-				this.diagLog += '\r\n* ';
-				this.diagLog += nowTime.toJSON();
-				this.diagLog += '\r\n';
-
-				if (markAsError)
-				{
-					// this.error(newMessage);
-					this.diagLog += '!!!!!! ';
-				}
-				else
-				{
-					// this.log(newMessage);
-					this.diagLog += '* ';
-				}
-				this.diagLog += message;
-				this.diagLog += '\r\n';
-				if (this.diagLog.length > 60000)
-				{
-					this.diagLog = this.diagLog.substr(this.diagLog.length - 60000);
-				}
-
-				if (this.homeyIP)
-				{
-					const realtimeResult = this.homey.api.realtime('com.switchbot.logupdated', { log: this.diagLog });
-					if (realtimeResult && typeof realtimeResult.catch === 'function')
-					{
-						realtimeResult.catch((err) =>
-						{
-							this.originalError(`Realtime log update failed: ${err.message}`);
-						});
-					}
-				}
+				this.originalError(message);
 			}
+			else if (visible)
+			{
+				this.originalLog(message + ((effectiveLevel >= 3 && normalizedDetail) ? `\n${normalizedDetail}` : ''));
+			}
+			this.scheduleDiagnosticLogUpdate();
 		}
 		catch (err)
 		{
-			this.originalError(`UpdateLog Error: ${newMessage}`);
+			this.originalError(`UpdateLog Error: ${err.message}`);
 		}
 	}
 
-	async sendLog(logType, replyAddress, deviceId, oAuth2Client)
+	async sendLog(logType, replyAddress, deviceId, oAuth2Client, report)
 	{
 		let tries = 5;
 		// this.log('Send Log');
@@ -2037,7 +2117,8 @@ class MyApp extends OAuth2App
 				if (logType === 'infoLog')
 				{
 					subject = 'SwitchBot Information log';
-					text = this.diagLog;
+					text = 'Full information from all captured sources is included in switchbot-diagnostic-log.json.gz.\n'
+						+ 'Open the attachment in the standalone SwitchBot Log Viewer. The attachment is compressed to avoid email size limits.';
 				}
 				else if (logType === 'statusLog')
 				{
@@ -2054,7 +2135,7 @@ class MyApp extends OAuth2App
 					subject = 'SwitchBot Homey log';
 
 					text = 'SwitchBot Information log\n\n';
-					text += this.diagLog;
+					text += this.getDiagnosticLogSnapshot(true).log;
 
 					text += '\n\n============================================\nSwitchBot detected devices log\n\n';
 					text += await this.getHUBDevices();
@@ -2078,7 +2159,34 @@ class MyApp extends OAuth2App
 					}
 				}
 
+				if (report)
+				{
+					text = `Contact: ${report.contact}\n\nIssue description:\n${report.description}\n\n`
+						+ `============================================\nFull diagnostic log (all sources)\n\n${text}`;
+				}
 				subject += `(${this.homeyHash} : ${Homey.manifest.version})`;
+				const attachments = [];
+				if (logType === 'infoLog' && this.diagnosticLog)
+				{
+					const devices = this.getLogFilterDevices().map((device) => Object.fromEntries(
+						Object.entries(device).map(([key, value]) => [
+							key,
+							Array.isArray(value) ? value.map((alias) => this.redactSensitiveLogData(alias)) : this.redactSensitiveLogData(value),
+						]),
+					));
+					attachments.push({
+						filename: 'switchbot-diagnostic-log.json.gz',
+						contentType: 'application/gzip',
+						content: zlib.gzipSync(JSON.stringify({
+							format: 'switchbot-diagnostic-log',
+							version: 1,
+							email: report ? report.contact : undefined,
+							description: report ? report.description : undefined,
+							entries: this.diagnosticLog.getEntries(),
+							devices,
+						}, null, 2)),
+					});
+				}
 
 				// create reusable transporter object using the default SMTP transport
 				const transporter = nodemailer.createTransport(
@@ -2106,6 +2214,7 @@ class MyApp extends OAuth2App
 						cc: replyAddress,
 						subject, // Subject line
 						text, // plain text body
+						attachments,
 					},
 				);
 
@@ -5138,11 +5247,13 @@ class MyApp extends OAuth2App
 				}
 
 				state.parsedStateFingerprint = parsedStateFingerprint;
-				this.updateLog(this.formatBLEAdvertisementSummary(advertisement, bleId), 2, 'ble');
-				this.updateLog(`[detailed] BLE advertisement payload received for ${bleId}: ${this.varToString(advertisement)}`, 3, 'ble');
-				this.updateLog(`[advertisement/ble] ${this.getBLEAdvertisementWebhookSummary(device, parsedEvent, bleId)}`, 1, 'ble');
-				this.updateLog(`[detailed] Parsed BLE advertisement for ${bleId}: ${this.varToString(parsedEvent)}`, 3, 'ble');
-				await device.syncBLEEvents([parsedEvent]);
+				await this.withLogTransaction(`BLE advertisement ${bleId}`, async () => {
+					this.updateLog(this.formatBLEAdvertisementSummary(advertisement, bleId), 2, 'ble');
+					this.updateLog(`[detailed] BLE advertisement payload received for ${bleId}: ${this.varToString(advertisement)}`, 3, 'ble');
+					this.updateLog(`[advertisement/ble] ${this.getBLEAdvertisementWebhookSummary(device, parsedEvent, bleId)}`, 1, 'ble');
+					this.updateLog(`[detailed] Parsed BLE advertisement for ${bleId}: ${this.varToString(parsedEvent)}`, 3, 'ble');
+					await device.syncBLEEvents([parsedEvent]);
+				});
 			}
 			else
 			{
@@ -5166,7 +5277,7 @@ class MyApp extends OAuth2App
 		{
 			this.bleBusy = true;
 			this.blePolling = true;
-			this.updateLog('\r\n------ Polling BLE Starting ------', 'hub');
+			this.updateLog('\r\n------ Polling BLE Starting ------', 2, 'ble');
 
 			const promises = [];
 			const nowMs = Date.now();
@@ -5211,7 +5322,7 @@ class MyApp extends OAuth2App
 					try
 					{
 						await this.homey.ble.discover(['cba20d00224d11e69fb80002a5d5c51b'], 2000);
-						this.updateLog('BLE Finished Discovery', 'hub');
+						this.updateLog('BLE Finished Discovery', 2, 'ble');
 					}
 					catch (discoverErr)
 					{
@@ -5226,7 +5337,7 @@ class MyApp extends OAuth2App
 
 				for (const [deviceKey, device, state] of devicesToPoll)
 				{
-					promises.push(device.getDeviceValues().catch((pollErr) => {
+					promises.push(this.withLogTransaction(`BLE poll ${deviceKey}`, () => device.getDeviceValues()).catch((pollErr) => {
 						this.recordBLEDeviceError(deviceKey, pollErr);
 						state.pollCount = Number(state.pollCount || 0) + 1;
 					}));
@@ -5237,12 +5348,12 @@ class MyApp extends OAuth2App
 					this.updateLog(`BLE stale-subscription fallback polling for ${staleFallbackPolls} device(s)`, 1, 'ble');
 				}
 
-				this.updateLog('Polling BLE: waiting for devices to update', 'hub');
+				this.updateLog('Polling BLE: waiting for devices to update', 2, 'ble');
 				await Promise.all(promises);
 			}
 			catch (err)
 			{
-				this.updateLog(`BLE Polling Error: ${err.message}`, 'hub');
+				this.updateLog(`BLE Polling Error: ${err.message}`, 2, 'ble');
 			}
 			finally
 			{
@@ -5251,22 +5362,22 @@ class MyApp extends OAuth2App
 
 			this.blePolling = false;
 			this.bleBusy = false;
-			this.updateLog('------ Polling BLE Finished ------\r\n', 'hub');
+			this.updateLog('------ Polling BLE Finished ------\r\n', 2, 'ble');
 		}
 		else
 		{
-			this.updateLog('Polling BLE skipped while discovery in progress\r\n', 'hub');
+			this.updateLog('Polling BLE skipped while discovery in progress\r\n', 2, 'ble');
 		}
 
 		if (this.bleRegisteredDevices.size > 0)
 		{
-			this.updateLog(`Next BLE polling interval = ${BLE_POLLING_INTERVAL}`, 'hub');
+			this.updateLog(`Next BLE polling interval = ${BLE_POLLING_INTERVAL}`, 2, 'ble');
 			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, BLE_POLLING_INTERVAL);
 		}
 		else
 		{
 			this.bleTimerID = null;
-			this.updateLog('BLE polling stopped: no registered BLE devices', 'hub');
+			this.updateLog('BLE polling stopped: no registered BLE devices', 2, 'ble');
 		}
 	}
 

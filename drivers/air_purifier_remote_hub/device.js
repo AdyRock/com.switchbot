@@ -20,7 +20,7 @@ class AirPurifierDevice extends HubDevice
         this.registerCapabilityListener('fan_speed_middle', this.onCapabilityCommand.bind(this, 'middleSpeed'));
         this.registerCapabilityListener('fan_speed_high', this.onCapabilityCommand.bind(this, 'highSpeed'));
 
-        this.log('AirPurifierDevice has been initialising');
+		this.log('AirPurifierDevice has been initialized');
     }
 }
 

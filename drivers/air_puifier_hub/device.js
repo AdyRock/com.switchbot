@@ -36,7 +36,7 @@ class AirPurifierHubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('AirPurifierHubDevice has been initialising');
+		this.log('AirPurifierHubDevice has been initialized');
 	}
 
 	// this method is called when the Homey device switches the device on or off

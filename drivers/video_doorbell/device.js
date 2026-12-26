@@ -37,7 +37,7 @@ class VideoDoorBellDevice extends CameraEventHubDevice
 		this.eventImage = null;
 		this.registerVideoStream().catch(this.error);
 
-		this.log('VideoDoorBellDevice has been initialising');
+		this.log('VideoDoorBellDevice has been initialized');
 	}
 
 	/**

@@ -511,6 +511,70 @@ body.esp32-view {
 	background: #f7f8fa;
 }
 
+.log-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.log-group-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.log-view-panel {
+	width: 100%;
+	height: 60vh;
+	min-height: 120px;
+}
+
+.log-view-panel > [hidden] {
+	display: none !important;
+}
+
+.log-view-panel > textarea,
+.log-view-panel > .grouped-info-log {
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+}
+
+#infoLog {
+	min-height: 120px;
+	max-height: none;
+}
+
+.grouped-info-log {
+	overflow: auto;
+	font-family: monospace;
+	border: 1px solid rgba(0, 0, 0, 0.2);
+	border-radius: 4px;
+	padding: 8px;
+}
+
+.grouped-info-log pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+#groupedInfoLog,
+#groupedInfoLog * {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+#groupedInfoLog details:not([open]) > :not(summary) {
+	display: none !important;
+}
+
+.grouped-info-log summary {
+	cursor: pointer;
+	font-weight: bold;
+}
+
 .log-settings-summary {
 	display: grid;
 	grid-template-columns: 40px minmax(0, 1fr);

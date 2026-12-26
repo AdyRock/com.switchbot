@@ -215,6 +215,17 @@ async function run()
 	await formatClient.onHandleResponse(responseArgs);
 	assert.equal(formatLogs.pop().message, '[res] OAuth2 device-1:\n  response 200:\n  x-ratelimit-remaining=6132');
 	temporaryDiagnosticsActive = false;
+	logLevel = 2;
+	formatClient.homey.app.diagnosticLoggingEnabled = true;
+	let captured;
+	const previousUpdateLog = formatClient.homey.app.updateLog;
+	formatClient.homey.app.updateLog = (...args) => { captured = args; };
+	await formatClient.onHandleResponse(responseArgs);
+	assert.equal(captured[0], '[res] OAuth2 device-1:\n  response 200:\n  x-ratelimit-remaining=6132');
+	assert.equal(captured[4], `  ${JSON.stringify(body)}`);
+	formatClient.homey.app.updateLog = previousUpdateLog;
+	formatClient.homey.app.diagnosticLoggingEnabled = false;
+	logLevel = 3;
 	await formatClient.onHandleResponse({
 		response: { result: undefined },
 		status: 204,

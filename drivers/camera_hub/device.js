@@ -17,7 +17,7 @@ class CameraHubDevice extends CameraEventHubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('CameraHubDevice has been initialising');
+		this.log('CameraHubDevice has been initialized');
 	}
 
 	/**

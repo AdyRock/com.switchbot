@@ -37,7 +37,7 @@ class HumidityHubDevice extends HubDevice
 		this.registerCapabilityListener('onoff', this.onCapabilityOnOff.bind(this));
 		this.registerMultipleCapabilityListener(['nebulization_mode', 'nebulization_efficiency'], this.onCapabilityNebulization.bind(this));
 
-		this.log('HumidityHubDevice has been initialising');
+		this.log('HumidityHubDevice has been initialized');
 	}
 
 	// this method is called when the Homey device switches the device on or off

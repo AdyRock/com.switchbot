@@ -14,7 +14,7 @@ class CeilingLightHubDevice extends LightHubDevice
 	{
 		await super.onInit();
 
-		this.log('CeilingLightHubDevice has been initialising');
+		this.log('CeilingLightHubDevice has been initialized');
 	}
 
 }

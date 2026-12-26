@@ -81,7 +81,7 @@ class Presence2HubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('Presence2HubDevice has been initialising');
+		this.log('Presence2HubDevice has been initialized');
 	}
 
 	/**

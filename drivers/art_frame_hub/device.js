@@ -20,7 +20,7 @@ class ArtFrameHubDevice extends HubDevice
 
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('ArtFrameHubDevice has been initialising');
+		this.log('ArtFrameHubDevice has been initialized');
 	}
 
 	/**

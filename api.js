@@ -5,7 +5,11 @@
 module.exports = {
 	async getLog({ homey, query })
 	{
-		return homey.app.diagLog;
+		return homey.app.getDiagnosticLogSnapshot().log;
+	},
+	async getLogEntries({ homey, query })
+	{
+		return homey.app.getDiagnosticLogSnapshot(Boolean(query && query.fullExport === 'true'));
 	},
 	async getLogFilterOptions({ homey, query })
 	{
@@ -85,16 +89,35 @@ module.exports = {
 	},
 	async clearLog({ homey, query })
 	{
-		homey.app.diagLog = '';
+		homey.app.diagnosticLog = null;
+		homey.app.scheduleDiagnosticLogUpdate();
 		return 'OK';
 	},
 	async SendDeviceLog({ homey, query })
 	{
 		return homey.app.sendLog('deviceLog');
 	},
-	async SendInfoLog({ homey, query })
+	async SendInfoLog({ homey, body })
 	{
-		return homey.app.sendLog('infoLog');
+		const contact = body && typeof body.contact === 'string' ? body.contact.trim() : '';
+		const description = body && typeof body.description === 'string' ? body.description.trim() : '';
+		if (!contact || !description || contact.length > 500 || description.length > 5000)
+		{
+			throw new Error('Provide contact information (up to 500 characters) and an issue description (up to 5000 characters).');
+		}
+		if (!homey.app.getDiagnosticLogSnapshot(true).entries.length)
+		{
+			throw new Error('No captured diagnostic log to send.');
+		}
+		const result = await homey.app.sendLog('infoLog', undefined, undefined, undefined, { contact, description });
+		if (!result || result.message !== 'OK')
+		{
+			const error = result && result.error;
+			const detail = typeof error === 'string' ? error : (error && error.message);
+			const safeDetail = homey.app.redactSensitiveLogData(typeof detail === 'string' ? detail : '');
+			throw new Error(`Unable to send the diagnostic log.${safeDetail ? ` ${safeDetail}` : ''} Please try again.`);
+		}
+		return { message: 'OK' };
 	},
 	async SendStatusLog({ homey, query })
 	{

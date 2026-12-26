@@ -13,7 +13,7 @@ class StripLightHubDevice extends LightHubDevice
 	async onInit()
 	{
 		await super.onInit();
-		this.log('StripLightHubDevice has been initialising');
+		this.log('StripLightHubDevice has been initialized');
 	}
 
 }

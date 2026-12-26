@@ -22,6 +22,14 @@ class BLEDriver extends Homey.Driver
 
 	async getBLEDevices(type, includeBLEHub = true)
 	{
+		const { app } = this.homey;
+		return app.withLogTransaction
+			? app.withLogTransaction(`BLE discovery ${type}`, () => this.getBLEDevicesTransaction(type, includeBLEHub))
+			: this.getBLEDevicesTransaction(type, includeBLEHub);
+	}
+
+	async getBLEDevicesTransaction(type, includeBLEHub = true)
+	{
 		// Wait before claiming the radio, otherwise the startup discovery cannot run.
 		await this.homey.app.whenInitialBLEDiscoveryComplete();
 

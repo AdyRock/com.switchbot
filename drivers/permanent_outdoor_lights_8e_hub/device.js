@@ -13,7 +13,7 @@ class PermanentOutdoorLights8EHubDevice extends LightHubDevice
 	async onInit()
 	{
 		await super.onInit();
-		this.log('PermanentOutdoorLights8EHubDevice has been initialising');
+		this.log('PermanentOutdoorLights8EHubDevice has been initialized');
 	}
 
 }

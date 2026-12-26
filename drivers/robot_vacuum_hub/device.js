@@ -34,7 +34,7 @@ class VacuumHubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('VacuumHubDevice has been initialising');
+		this.log('VacuumHubDevice has been initialized');
 	}
 
 	/**

@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const tls = require('tls');
 const vm = require('vm');
+const DiagnosticLog = require('../lib/diagnostic_log');
 
 class HomeyBase {}
 
@@ -35,6 +36,7 @@ const App = load('../app.js', {
 	'./lib/hub_interface': {},
 	'./lib/ble_hub_interface': {},
 	'./lib/SwitchBotOAuth2Client': {},
+	'./lib/diagnostic_log': DiagnosticLog,
 });
 const BLEDriver = load('../drivers/ble_driver.js', { homey: { Driver: HomeyBase } });
 

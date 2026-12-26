@@ -26,7 +26,7 @@ class S10WaterStationHubDevice extends HubDevice
 		const dd = this.getData();
 		this.homey.app.registerHomeyWebhook(dd.id).catch(this.error);
 
-		this.log('S10WaterStationHubDevice has been initialising');
+		this.log('S10WaterStationHubDevice has been initialized');
 	}
 
 	/**

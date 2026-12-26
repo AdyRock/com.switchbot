@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const tls = require('tls');
 const vm = require('vm');
+const DiagnosticLog = require('../lib/diagnostic_log');
 
 const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const appModule = { exports: {} };
@@ -26,6 +27,7 @@ vm.runInNewContext(source, {
 		if (name === 'homey') return Homey;
 		if (name === 'homey-oauth2app') return { OAuth2App };
 		if (name === 'nodemailer') return {};
+		if (name === './lib/diagnostic_log') return DiagnosticLog;
 		if (name === './lib/hub_interface' || name === './lib/ble_hub_interface' || name === './lib/SwitchBotOAuth2Client') return DependencyStub;
 		if (name === 'fs') return fs;
 		if (name === 'path') return path;
@@ -72,8 +74,10 @@ loggingApp.updateLog('temporary BLE log', 2, 'ble');
 loggingApp.updateLog('temporary Hub log', 2, 'hub');
 loggingApp.updateLog('temporary webhook log one', 1, 'hub');
 loggingApp.updateLog('temporary webhook log two', 1, 'hub');
+loggingApp.updateLog('temporary full detail must not be captured', 4, 'hub');
 assert.equal(logLines.length, 0);
 assert.equal(errorLines.length, 4);
+assert.ok(!loggingApp.diagnosticLog.getEntries().some((entry) => entry.message.includes('full detail')));
 loggingApp.temporaryDiagnosticsUntil = 0;
 loggingApp.updateLog('not logged after expiry', 2, 'hub');
 loggingApp.updateLog('webhook not logged after expiry', 1, 'hub');
