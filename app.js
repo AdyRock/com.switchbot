@@ -711,7 +711,11 @@ class MyApp extends OAuth2App
 			this.safeSetSetting('OAuth2Sessions', savedOAuthSessions);
 		}
 		const hasOAuth2Session = Boolean(this.getFirstSavedOAuth2Client());
-		this.updateLog(`Authentication state at startup: legacy API token=${this.openToken ? 'present' : 'missing'}, secret=${this.openSecret ? 'present' : 'missing'}, OAuth2 session=${hasOAuth2Session ? 'available' : 'missing'}.`, 0, 'hub');
+		this.updateLog('Authentication state at startup:\r\n  legacy API:\r\n'
+			+ `    token = ${this.openToken ? 'present' : 'not provided'},\r\n`
+			+ `    secret = ${this.openSecret ? 'present' : 'not provided'}\r\n`
+			+ `  OAuth2:\r\n    session = ${hasOAuth2Session ? 'available' : 'not provided'}.\r\n`
+			+ '----------------------------------', 0, 'hub', false);
 
 		if (this.logLevel >= 0)
 		{
@@ -1944,7 +1948,7 @@ class MyApp extends OAuth2App
 		}));
 	}
 
-	updateLog(newMessage, errorLevel = 2, logSource = 'hub')
+	updateLog(newMessage, errorLevel = 2, logSource = 'hub', markAsError = errorLevel === 0)
 	{
 		try
 		{
@@ -1984,7 +1988,7 @@ class MyApp extends OAuth2App
 				this.diagLog += nowTime.toJSON();
 				this.diagLog += '\r\n';
 
-				if (errorLevel === 0)
+				if (markAsError)
 				{
 					// this.error(newMessage);
 					this.diagLog += '!!!!!! ';

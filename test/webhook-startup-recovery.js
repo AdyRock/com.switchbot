@@ -38,6 +38,32 @@ const MyApp = appModule.exports;
 
 async function run()
 {
+	for (const { token, secret, session, expected } of [
+		{ token: null, secret: null, session: null, expected: '  legacy API:\r\n    token = not provided,\r\n    secret = not provided\r\n  OAuth2:\r\n    session = not provided.' },
+		{ token: 'token-value', secret: null, session: {}, expected: '  legacy API:\r\n    token = present,\r\n    secret = not provided\r\n  OAuth2:\r\n    session = available.' },
+		{ token: 'token-value', secret: 'secret-value', session: {}, expected: '  legacy API:\r\n    token = present,\r\n    secret = present\r\n  OAuth2:\r\n    session = available.' },
+	])
+	{
+		const startup = Object.create(MyApp.prototype);
+		const stopAfterStartupLog = new Error('stop after startup log');
+		startup.homey = { settings: { get: (key) => ({ logLevel: 0, logSource: 'ble', openToken: token, openSecret: secret })[key] } };
+		startup.overrideLoggingMethods = () => {};
+		startup.installProcessErrorGuards = () => {};
+		startup.log = () => {};
+		startup.originalLog = () => {};
+		startup.originalError = (err) => { throw err; };
+		startup.getSavedOAuth2Sessions = () => ({});
+		startup.getFirstSavedOAuth2Client = () => session;
+		startup.enableOAuth2Debug = () => { throw stopAfterStartupLog; };
+		await assert.rejects(startup.onOAuth2Init(), (err) => err === stopAfterStartupLog);
+		assert.ok(startup.diagLog.includes(`* Authentication state at startup:\r\n${expected}\r\n----------------------------------\r\n`));
+		assert.ok(!startup.diagLog.includes('!!!!!! Authentication state at startup'));
+		assert.ok(!startup.diagLog.includes('token-value'));
+		assert.ok(!startup.diagLog.includes('secret-value'));
+		startup.updateLog('test error', 0, 'hub');
+		assert.ok(startup.diagLog.includes('!!!!!! test error'));
+	}
+
 	let setCalls = 0;
 	let deleteCalls = 0;
 	const client = {

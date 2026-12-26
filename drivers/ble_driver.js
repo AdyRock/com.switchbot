@@ -299,7 +299,7 @@ class BLEDriver extends Homey.Driver
 		const model = buf.slice(0, 1).toString('utf8');
 		let sd = null;
 		const isCurtain4 = (model === '\0') && this._isCurtain4ProductId(buf);
-		const lockModel = this._getLockModel(buf);
+		const lockModel = this._getLockModel(buf, uuid.search('fd3d') >= 0);
 
 		// Log the data with bytes grouped to avoid null join errors on empty buffers.
 		const serviceHex = (buf.toString('hex').match(/.{1,2}/g) || []).join(' ');
@@ -410,7 +410,7 @@ class BLEDriver extends Homey.Driver
 		return data;
 	}
 
-	_getLockModel(buf)
+	_getLockModel(buf, isFd3d)
 	{
 		const code = buf[0] & 0x7f;
 		if (code === 0x6f || code === 0x4f)
@@ -421,20 +421,34 @@ class BLEDriver extends Homey.Driver
 		{
 			return { model: '$', modelName: 'WoLockPro', classic: false };
 		}
-		if ((code === 0 || code === 1) && buf.length >= 7)
+		if (code === 0 || code === 1)
 		{
-			const product = buf.subarray(4, 7).toString('hex');
-			if (product === '10a5b8')
+			if (buf.length >= 7)
 			{
-				return { model: 'LockUltra', modelName: 'WoLockUltra', classic: false };
+				const product = buf.subarray(4, 7).toString('hex');
+				if (product === '10a5b8')
+				{
+					return { model: 'LockUltra', modelName: 'WoLockUltra', classic: false };
+				}
+				if (product === '119fb8' || product === '1272a8')
+				{
+					return { model: 'LockUltraMax', modelName: 'WoLockUltraMax', classic: false };
+				}
+				if (product === '116909')
+				{
+					return { model: 'LockVisionPro', modelName: 'WoLockVisionPro', classic: false };
+				}
 			}
-			if (product === '119fb8' || product === '1272a8')
+			if (isFd3d)
 			{
-				return { model: 'LockUltraMax', modelName: 'WoLockUltraMax', classic: false };
-			}
-			if (product === '116909')
-			{
-				return { model: 'LockVisionPro', modelName: 'WoLockVisionPro', classic: false };
+				for (let offset = 0; offset <= buf.length - 4; offset++)
+				{
+					const product = buf.subarray(offset, offset + 4).toString('hex');
+					if (product === '00119fb8' || product === '01119fb8')
+					{
+						return { model: 'LockUltraMax', modelName: 'WoLockUltraMax', classic: false };
+					}
+				}
 			}
 		}
 		return null;

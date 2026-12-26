@@ -315,6 +315,15 @@ async function run()
 	const unknown = advertisement(MODELS[2]);
 	unknown.serviceData[0].data[6] = 0xff;
 	assert.equal(parser.parse(unknown), null, 'unknown extended product IDs must not become locks');
+	const fd3dSixByte = advertisement(MODELS[3]);
+	fd3dSixByte.serviceData[0].data = Buffer.from([0x00, 0x00, 0x00, 0x11, 0x9f, 0xb8]);
+	assert.equal(parser.parse(fd3dSixByte).serviceData.modelName, 'WoLockUltraMax', 'six-byte FD3D product data must identify Ultra Max');
+	const fd3dWithTrailingByte = advertisement(MODELS[3]);
+	fd3dWithTrailingByte.serviceData[0].data = Buffer.from([0x00, 0x11, 0x9f, 0xb8, 0x01]);
+	assert.equal(parser.parse(fd3dWithTrailingByte).serviceData.modelName, 'WoLockUltraMax', 'FD3D Ultra Max data with a trailing byte must remain identifiable');
+	const wrongFd3dProduct = advertisement(MODELS[3]);
+	wrongFd3dProduct.serviceData[0].data = Buffer.from([0x00, 0x00, 0x00, 0x12, 0x9f, 0xb8]);
+	assert.equal(parser.parse(wrongFd3dProduct), null, 'missing or unknown FD3D product data must not become locks');
 	process.stdout.write('PASS Lock BLE discovery, status and encrypted commands\n');
 }
 

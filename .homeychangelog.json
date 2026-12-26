@@ -1632,5 +1632,8 @@
 	},
 	"2.0.112": {
 		"en": "Reduced BLE lock command delay by using a recently seen ESP32 hub directly when available."
+	},
+	"2.0.113": {
+		"en": "Improved Lock Ultra Max BLE discovery for additional advertisement layouts and added OAuth command and status timing diagnostics with clearer request and response logs. The new lock advertisement layouts require hardware verification."
 	}
 }
