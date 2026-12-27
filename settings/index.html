@@ -1037,23 +1037,7 @@
 
 		function updateBLEStatisticsSortIndicators()
 		{
-			const headers = bleStatisticsTableElement
-				? bleStatisticsTableElement.querySelectorAll('thead th.sortable[data-sort-key]')
-				: [];
-
-			headers.forEach((header) => {
-				const sortKey = header.getAttribute('data-sort-key');
-				const baseLabel = header.getAttribute('data-base-label') || header.textContent.replace(/\s*[▲▼]$/, '');
-				header.setAttribute('data-base-label', baseLabel);
-				if (sortKey === bleStatisticsSort.key)
-				{
-					header.textContent = `${baseLabel} ${bleStatisticsSort.direction === 'asc' ? '▲' : '▼'}`;
-				}
-				else
-				{
-					header.textContent = baseLabel;
-				}
-			});
+			updateSortableTableIndicators(bleStatisticsTableElement, bleStatisticsSort);
 		}
 
 		function setBLEStatisticsSort(sortKey)
@@ -1129,23 +1113,7 @@
 
 		function updateDetectedBLEDevicesSortIndicators()
 		{
-			const headers = bleDetectedTableElement
-				? bleDetectedTableElement.querySelectorAll('thead th.sortable[data-sort-key]')
-				: [];
-
-			headers.forEach((header) => {
-				const sortKey = header.getAttribute('data-sort-key');
-				const baseLabel = header.getAttribute('data-base-label') || header.textContent.replace(/\s*[▲▼]$/, '');
-				header.setAttribute('data-base-label', baseLabel);
-				if (sortKey === bleDetectedDevicesSort.key)
-				{
-					header.textContent = `${baseLabel} ${bleDetectedDevicesSort.direction === 'asc' ? '▲' : '▼'}`;
-				}
-				else
-				{
-					header.textContent = baseLabel;
-				}
-			});
+			updateSortableTableIndicators(bleDetectedTableElement, bleDetectedDevicesSort);
 		}
 
 		function setDetectedBLEDevicesSort(sortKey)
@@ -1221,23 +1189,7 @@
 
 		function updateAllBLEDevicesSortIndicators()
 		{
-			const headers = allBLEDevicesTableElement
-				? allBLEDevicesTableElement.querySelectorAll('thead th.sortable[data-sort-key]')
-				: [];
-
-			headers.forEach((header) => {
-				const sortKey = header.getAttribute('data-sort-key');
-				const baseLabel = header.getAttribute('data-base-label') || header.textContent.replace(/\s*[▲▼]$/, '');
-				header.setAttribute('data-base-label', baseLabel);
-				if (sortKey === allBLEDevicesSort.key)
-				{
-					header.textContent = `${baseLabel} ${allBLEDevicesSort.direction === 'asc' ? '▲' : '▼'}`;
-				}
-				else
-				{
-					header.textContent = baseLabel;
-				}
-			});
+			updateSortableTableIndicators(allBLEDevicesTableElement, allBLEDevicesSort);
 		}
 
 		function initializeAllBLEDevicesSorting()
@@ -2041,6 +1993,27 @@
 			openLogSettingsElement.focus();
 		}
 
+		function updateSortableTableIndicators(tableElement, sortState)
+		{
+			if (!tableElement)
+			{
+				return;
+			}
+
+			const headers = tableElement.querySelectorAll('thead th.sortable[data-sort-key]');
+			headers.forEach((header) => {
+				const sortKey = header.getAttribute('data-sort-key');
+				const baseLabel = header.getAttribute('data-base-label') || header.textContent.replace(/\s*[▲▼]$/, '');
+				header.setAttribute('data-base-label', baseLabel);
+				header.setAttribute('aria-sort', sortKey === sortState.key
+					? (sortState.direction === 'asc' ? 'ascending' : 'descending')
+					: 'none');
+				header.textContent = sortKey === sortState.key
+					? `${baseLabel} ${sortState.direction === 'asc' ? '▲' : '▼'}`
+					: baseLabel;
+			});
+		}
+
 		function saveLogSettings()
 		{
 			if (logFilterTypeElement.value !== 'none' && !logFilterValueElement.value)
@@ -2057,21 +2030,25 @@
 				['diagnosticLoggingEnabled', diagnosticLoggingEnabledElement.checked],
 			];
 			let pending = settings.length;
+			let hasError = false;
 			for (const [key, value] of settings)
 			{
 				Homey.set(key, value, function (err)
 				{
+					pending--;
 					if (err)
 					{
 						Homey.alert(err);
-						return;
+						hasError = true;
 					}
-					pending--;
 					if (pending === 0)
 					{
-						updateLogSettingsSummary();
-						closeLogSettings();
-						refreshInfoLog();
+						if (!hasError)
+						{
+							updateLogSettingsSummary();
+							closeLogSettings();
+							refreshInfoLog();
+						}
 					}
 				});
 			}
@@ -2345,12 +2322,6 @@
 				document.getElementById(mode === 'ble' ? 'bleDevicesTab' : mode === 'esp32' ? 'esp32HubsTab' : 'defaultOpen').click();
 				applyDeviceModeVisibility(mode);
 			});
-			refreshBLEStatistics();
-			if (bleStatisticsRefreshTimer)
-			{
-				clearInterval(bleStatisticsRefreshTimer);
-			}
-			bleStatisticsRefreshTimer = setInterval(refreshBLEStatistics, 10000);
 
 			if (copyBLEStatisticsElement)
 			{
@@ -2816,26 +2787,40 @@
 					return;
 				}
 
+				let pending = 2;
+				let saveFailed = false;
+				const credentialSaveComplete = function ()
+				{
+					pending--;
+					if (pending !== 0)
+					{
+						return;
+					}
+					if (!saveFailed)
+					{
+						checkOAuthStatus(Homey);
+					}
+				};
+
 				Homey.set('openToken', openTokenIDElement.value, function (err)
 				{
 					if (err)
 					{
-						return Homey.alert(err);
+						saveFailed = true;
+						Homey.alert(err);
 					}
+					credentialSaveComplete();
 				});
 
 				Homey.set('openSecret', openSecretElement.value, function (err)
 				{
 					if (err)
 					{
-						return Homey.alert(err);
+						saveFailed = true;
+						Homey.alert(err);
 					}
+					credentialSaveComplete();
 				});
-
-				setTimeout(function ()
-				{
-					checkOAuthStatus(Homey);
-				}, 100);
 			});
 
 			saveAppSettingsElement.addEventListener('click', function (e)
@@ -2854,6 +2839,11 @@
 		{
 			var i, tabcontent, tablinks;
 
+			if (bleStatisticsRefreshTimer)
+			{
+				clearInterval(bleStatisticsRefreshTimer);
+				bleStatisticsRefreshTimer = null;
+			}
 			if (esp32RefreshTimer)
 			{
 				clearInterval(esp32RefreshTimer);
@@ -2902,6 +2892,11 @@
 				// Make the detected devices text area fill the page
 				detectedDevicesElement.setAttribute('cols', detectedDevicesElement.parentElement.clientWidth / 8);
 				detectedDevicesElement.style.height = (window.innerHeight - detectedDevicesElement.offsetTop - 60) + 'px';
+			}
+			else if (tabPage == 'statistics')
+			{
+				refreshBLEStatistics();
+				bleStatisticsRefreshTimer = setInterval(refreshBLEStatistics, 10000);
 			}
 			else if (tabPage == 'simulator')
 			{
