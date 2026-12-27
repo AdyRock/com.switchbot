@@ -29,7 +29,7 @@ class OAuth2Client
 	}
 }
 
-function fixture(result, httpStatus = 200, clock = Date)
+function fixture(result, httpStatus = 200, clock = Date, fetchImpl)
 {
 	const module = { exports: {} };
 	const calls = [];
@@ -39,6 +39,10 @@ function fixture(result, httpStatus = 200, clock = Date)
 		fetch: async (url, options) =>
 		{
 			calls.push({ url, options });
+			if (fetchImpl)
+			{
+				return fetchImpl(url, options);
+			}
 			return { status: httpStatus, ok: httpStatus < 400, json: async () => result };
 		},
 		require: (name) =>
@@ -85,6 +89,21 @@ async function run()
 
 	const noMessage = fixture({ statusCode: 190 });
 	await assert.rejects(noMessage.client.getAccountRegion(), /failed \(200\/190\) at account\/account\/api\/v1\/user\/userinfo$/);
+
+	const timeout = fixture({}, 200, Date, () => new Promise(() => {}));
+	let timeoutCallback;
+	timeout.client.homey = {
+		setTimeout: (callback, delay) =>
+		{
+			assert.equal(delay, 15000);
+			timeoutCallback = callback;
+			return 1;
+		},
+		clearTimeout: () => {},
+	};
+	const timeoutRequest = timeout.client.getAccountRegion();
+	timeoutCallback();
+	await assert.rejects(timeoutRequest, /timed out after 15000ms at account\/account\/api\/v1\/user\/userinfo/);
 
 	const success = fixture({ statusCode: 100, body: { communicationKey: { keyId: '3a', key: '11223344556677889900112233445566' } } });
 	success.client.accountRegion = 'eu';

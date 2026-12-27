@@ -356,7 +356,8 @@ class HubDevice extends OAuth2Device
 					throw await this.handleOfflineResponse(dd.id, err.statusCode, err.message, 'Command');
 				}
 
-				this.homey.app.updateLog(this.homey.app.varToString(err), 'hub');
+				this.homey.app.updateLog(`Failed to send command to ${dd.id} using API key: ${err.message}`, 0, 'hub');
+				throw err;
 			}
 
 			if (result && this.clearOfflineCooldown(dd.id))
