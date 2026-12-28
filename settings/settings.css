@@ -432,6 +432,16 @@ body.esp32-view {
 	margin: 4px 0 12px;
 }
 
+.ble-settings-warning {
+	max-width: 100%;
+	color: #667;
+	font-size: 90%;
+	line-height: 1.4;
+	margin: 4px 0 12px;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .ble-settings-status {
 	font-weight: 600;
 }

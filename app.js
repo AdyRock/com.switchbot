@@ -57,7 +57,9 @@ const POLLING_DAILY_BUDGET = DAILY_API_QUOTA - COMMAND_API_OVERHEAD;
 const RATE_LIMIT_BACKOFF_INITIAL_MS = 5 * 60 * 1000;
 const RATE_LIMIT_BACKOFF_MAX_MS = 60 * 60 * 1000;
 const RATE_LIMIT_RESUME_JITTER_MS = 30 * 1000;
-const BLE_POLLING_INTERVAL = 30000; // in milliSeconds
+const DEFAULT_BLE_POLLING_INTERVAL_MINUTES = 0.5;
+const MIN_BLE_POLLING_INTERVAL_MINUTES = 0.5;
+const MAX_BLE_POLLING_INTERVAL_MINUTES = 15;
 const BLE_ADVERTISEMENT_RATE_LIMIT_MS = 5000;
 const BLE_ADVERTISEMENT_STALE_POLL_MS = 120000;
 // SwitchBot BLE devices don't include service data in every advertisement interval, so a single scan
@@ -153,6 +155,34 @@ class MyApp extends OAuth2App
 		}
 
 		return parsedValue;
+	}
+
+	getBLEPollingIntervalMinutes()
+	{
+		const parsedValue = Number(this.homey.settings.get('blePollingIntervalMinutes'));
+		const value = Number.isFinite(parsedValue) && (parsedValue >= MIN_BLE_POLLING_INTERVAL_MINUTES)
+			? parsedValue
+			: DEFAULT_BLE_POLLING_INTERVAL_MINUTES;
+		return Math.min(MAX_BLE_POLLING_INTERVAL_MINUTES, Math.max(MIN_BLE_POLLING_INTERVAL_MINUTES, value));
+	}
+
+	getBLEPollingIntervalMs()
+	{
+		return this.getBLEPollingIntervalMinutes() * 60 * 1000;
+	}
+
+	rescheduleBLEPolling()
+	{
+		if (this.bleTimerID !== null)
+		{
+			this.homey.clearTimeout(this.bleTimerID);
+			this.bleTimerID = null;
+		}
+
+		if (this.bleRegisteredDevices && (this.bleRegisteredDevices.size > 0))
+		{
+			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, this.getBLEPollingIntervalMs());
+		}
 	}
 
 	installProcessErrorGuards()
@@ -864,6 +894,13 @@ class MyApp extends OAuth2App
 				{
 					await this.setBLEAdvertisementsEnabled(this.homey.settings.get('bleAdvertisementsEnabled'));
 				}
+				else if (setting === 'blePollingIntervalMinutes')
+				{
+					this.blePollingIntervalMinutes = this.getBLEPollingIntervalMinutes();
+					this.safeSetSetting('blePollingIntervalMinutes', this.blePollingIntervalMinutes);
+					this.rescheduleBLEPolling();
+					this.updateLog(`BLE polling interval changed to ${this.blePollingIntervalMinutes} minute(s).`, 1, 'ble');
+				}
 			}
 			catch (err)
 			{
@@ -895,6 +932,11 @@ class MyApp extends OAuth2App
 		this.onBLEPoll = this.onBLEPoll.bind(this);
 		this.bleDevices = 0;
 		this.bleTimerID = null;
+		this.blePollingIntervalMinutes = this.getBLEPollingIntervalMinutes();
+		if (this.homey.settings.get('blePollingIntervalMinutes') !== this.blePollingIntervalMinutes)
+		{
+			this.safeSetSetting('blePollingIntervalMinutes', this.blePollingIntervalMinutes);
+		}
 		const hasHomeyFeatureApi = this.homey && (typeof this.homey.hasFeature === 'function');
 		this.bleAdvertisementFeatureAvailable = hasHomeyFeatureApi ? this.homey.hasFeature('ble-advertisements') : false;
 		const storedAdvertisementSetting = this.homey.settings.get('bleAdvertisementsEnabled');
@@ -3885,7 +3927,7 @@ class MyApp extends OAuth2App
 		this.bleDevices++;
 		if (this.bleTimerID === null)
 		{
-			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, BLE_POLLING_INTERVAL);
+			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, this.getBLEPollingIntervalMs());
 		}
 	}
 
@@ -3925,7 +3967,7 @@ class MyApp extends OAuth2App
 
 		if (this.bleTimerID === null)
 		{
-			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, BLE_POLLING_INTERVAL);
+			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, this.getBLEPollingIntervalMs());
 		}
 
 		if (!device)
@@ -4614,6 +4656,7 @@ class MyApp extends OAuth2App
 			enabled: Boolean(this.bleAdvertisementsEnabled),
 			featureAvailable: Boolean(this.bleAdvertisementFeatureAvailable),
 			activeSubscriptions: this.bleAdvertisementSubscriptions.size,
+			pollingIntervalMinutes: this.getBLEPollingIntervalMinutes(),
 		};
 	}
 
@@ -5384,8 +5427,8 @@ class MyApp extends OAuth2App
 
 		if (this.bleRegisteredDevices.size > 0)
 		{
-			this.updateLog(`Next BLE polling interval = ${BLE_POLLING_INTERVAL}`, 2, 'ble');
-			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, BLE_POLLING_INTERVAL);
+			this.updateLog(`Next BLE polling interval = ${this.getBLEPollingIntervalMs()}`, 2, 'ble');
+			this.bleTimerID = this.homey.setTimeout(this.onBLEPoll, this.getBLEPollingIntervalMs());
 		}
 		else
 		{

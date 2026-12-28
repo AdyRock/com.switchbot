@@ -240,6 +240,12 @@
 		<fieldset>
 			<p data-i18n="settings.bleSettingsDescription"></p>
 			<div class="field row">
+				<label class="homey-form-label" for="blePollingIntervalMinutes"><span data-i18n="settings.blePollingIntervalMinutes"></span></label>
+				<input class="homey-form-input" id="blePollingIntervalMinutes" type="number" min="0.5" max="15" step="0.5" value="0.5" title="settings.blePollingIntervalMinutes" aria-label="settings.blePollingIntervalMinutes" />
+			</div>
+			<p class="ble-settings-hint" data-i18n="settings.blePollingIntervalHint"></p>
+			<p class="ble-settings-warning" data-i18n="settings.blePairingWifiWarning"></p>
+			<div class="field row">
 				<label for="bleAdvertisementsEnabled">
 					<input type="checkbox" id="bleAdvertisementsEnabled" title="settings.bleAdvertisementsEnabled" aria-label="settings.bleAdvertisementsEnabled" />
 					<span data-i18n="settings.bleAdvertisementsEnabled"></span>
@@ -988,6 +994,7 @@
 
 		var bleAdvertisementsEnabledElement = document.getElementById('bleAdvertisementsEnabled');
 		var bleAdvertisementsStatusElement = document.getElementById('bleAdvertisementsStatus');
+		var blePollingIntervalMinutesElement = document.getElementById('blePollingIntervalMinutes');
 		var bleAuthLoginElement = document.getElementById('bleAuthLogin');
 		var bleOAuthStatusElement = document.getElementById('bleOAuthStatus');
 
@@ -1022,6 +1029,36 @@
 						bleAdvertisementsStatusElement.textContent = translateSetting('settings.bleAdvertisementsPolling', 'Using polling for all BLE devices.');
 					}
 				}
+
+				if (blePollingIntervalMinutesElement)
+				{
+					blePollingIntervalMinutesElement.value = Number(result.pollingIntervalMinutes || 0.5);
+				}
+			});
+		}
+
+		if (blePollingIntervalMinutesElement)
+		{
+			blePollingIntervalMinutesElement.addEventListener('change', function ()
+			{
+				var minutes = parseFloat(blePollingIntervalMinutesElement.value);
+				if (!Number.isFinite(minutes))
+				{
+				minutes = 0.5;
+				}
+				minutes = Math.min(15, Math.max(0.5, minutes));
+				blePollingIntervalMinutesElement.value = minutes;
+				Homey.set('blePollingIntervalMinutes', minutes, function (err)
+				{
+					if (err)
+					{
+						Homey.alert(err);
+					}
+					else
+					{
+						refreshBLEAdvertisementSettings();
+					}
+				});
 			});
 		}
 
