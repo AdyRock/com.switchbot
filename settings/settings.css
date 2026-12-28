@@ -741,6 +741,19 @@ body.esp32-view {
 	margin-bottom: 12px;
 }
 
+.driver-support-hub-warning {
+	display: block;
+	margin-top: 3px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: #8a5a00;
+	font-size: 12px;
+	text-align: left;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
 .driver-support-chip,
 .driver-support-section {
 	border: 1px solid #dce1e8;

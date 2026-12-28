@@ -684,7 +684,7 @@
 				{
 					groups[key] = { name: item.recommendedDriverName || key, icon: item.recommendedDriverIcon, devices: [] };
 				}
-				groups[key].devices.push(item.label);
+				groups[key].devices.push({ label: item.label, missingHubId: item.missingHubId });
 			});
 
 			Object.keys(groups).sort((left, right) => groups[left].name.localeCompare(groups[right].name)).forEach((key) => {
@@ -697,9 +697,21 @@
 				name.textContent = group.name;
 				const list = document.createElement('ul');
 				list.className = 'driver-support-list';
-				group.devices.sort().forEach((deviceName) => {
+				group.devices.sort((left, right) => left.label.localeCompare(right.label)).forEach((device) => {
 					const item = document.createElement('li');
-					item.textContent = deviceName;
+					item.textContent = device.label;
+					if (device.missingHubId)
+					{
+						const warning = document.createElement('button');
+						warning.type = 'button';
+						warning.className = 'driver-support-hub-warning';
+						warning.textContent = translateSetting('settings.driverSupportMissingHubIdLabel', 'Hub ID missing or invalid');
+						warning.addEventListener('click', function ()
+						{
+							Homey.alert(translateSetting('settings.driverSupportMissingHubId', 'This device needs a compatible, online SwitchBot Hub to connect to the cloud. Pair it with a hub in the SwitchBot app, then refresh this list. Devices that support Bluetooth may work in BLE mode without a hub.'));
+						});
+						item.appendChild(warning);
+					}
 					list.appendChild(item);
 				});
 				content.appendChild(name);

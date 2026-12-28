@@ -1785,6 +1785,16 @@ class MyApp extends OAuth2App
 			? this.homey.drivers.getDrivers()
 			: {};
 		const definitions = [];
+		const hasValidHubDeviceId = (hubDeviceId) =>
+		{
+			if (typeof hubDeviceId !== 'string')
+			{
+				return false;
+			}
+
+			const normalizedHubDeviceId = hubDeviceId.trim();
+			return /^[0-9a-f]{12}$/i.test(normalizedHubDeviceId) && !/^0{12}$/.test(normalizedHubDeviceId);
+		};
 
 		for (const [driverKey, driver] of Object.entries(runtimeDrivers || {}))
 		{
@@ -1802,7 +1812,7 @@ class MyApp extends OAuth2App
 			try
 			{
 				const source = await fs.readFile(path.join(__dirname, 'drivers', driverId, 'driver.js'), 'utf8');
-				const pairingCall = source.match(/getHUBDevices\s*\(\s*oAuth2Client\s*,\s*(\[[^\]]*\]|['"][^'"]+['"])(?:\s*,\s*(true|false))?/);
+				const pairingCall = source.match(/getHUBDevices\s*\(\s*oAuth2Client\s*,\s*(\[[^\]]*\]|['"][^'"]+['"])(?:\s*,\s*(true|false))?(?:\s*,\s*(true|false))?/);
 				const supportedLockTypes = typeof driver.getSupportedLockTypes === 'function' ? driver.getSupportedLockTypes() : [];
 				if (!pairingCall && supportedLockTypes.length === 0)
 				{
@@ -1825,6 +1835,7 @@ class MyApp extends OAuth2App
 					driverIcon: `/drivers/${driverId}/assets/icon.svg`,
 					types,
 					isRemote: Boolean(pairingCall && pairingCall[2] === 'true'),
+					requiresHub: Boolean(pairingCall && pairingCall[3] === 'true'),
 				});
 			}
 			catch (err)
@@ -1874,6 +1885,8 @@ class MyApp extends OAuth2App
 					deviceType,
 					isRemote,
 					isInstalled,
+					requiresHub: Boolean(definition && definition.requiresHub),
+					missingHubId: Boolean(definition && definition.requiresHub && !hasValidHubDeviceId(device.hubDeviceId)),
 					recommendedDriverId: definition ? definition.driverId : '',
 					recommendedDriverName: definition ? definition.driverName : '',
 					recommendedDriverIcon: definition ? definition.driverIcon : '',

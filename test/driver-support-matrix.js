@@ -5,6 +5,7 @@ const assert = require('assert').strict;
 const fs = require('fs');
 const path = require('path');
 const tls = require('tls');
+const zlib = require('zlib');
 const vm = require('vm');
 const DiagnosticLog = require('../lib/diagnostic_log');
 
@@ -33,6 +34,7 @@ vm.runInNewContext(source, {
 		if (name === 'fs') return fs;
 		if (name === 'path') return path;
 		if (name === 'tls') return tls;
+		if (name === 'zlib') return zlib;
 		throw new Error(`Unexpected dependency: ${name}`);
 	},
 });
@@ -83,9 +85,9 @@ async function run()
 	});
 	app.getHUBDevices = async () => ({
 		deviceList: [
-			{ deviceId: 'AABBCCDDEEFF', deviceName: 'Office', deviceType: 'Meter' },
-			{ deviceId: '112233445566', deviceName: 'Kitchen', deviceType: 'Meter' },
-			{ deviceId: '998877665544', deviceName: 'Leak', deviceType: 'Water Detector' },
+			{ deviceId: 'AABBCCDDEEFF', deviceName: 'Office', deviceType: 'Meter', hubDeviceId: '' },
+			{ deviceId: '112233445566', deviceName: 'Kitchen', deviceType: 'Meter', hubDeviceId: 'AABBCCDDEEFF' },
+			{ deviceId: '998877665544', deviceName: 'Leak', deviceType: 'Water Detector', hubDeviceId: '000000000000' },
 			{ deviceId: '123456789012', deviceName: 'Unknown', deviceType: 'Unknown' },
 		],
 		infraredRemoteList: [],
@@ -99,13 +101,17 @@ async function run()
 	const office = hub.recommendations.find((item) => item.deviceId === 'AABBCCDDEEFF');
 	assert.equal(office.recommendedDriverId, 'temperature_hub');
 	assert.equal(office.isInstalled, false);
+	assert.equal(office.requiresHub, true);
+	assert.equal(office.missingHubId, true);
 	const kitchen = hub.recommendations.find((item) => item.deviceId === '112233445566');
 	assert.equal(kitchen.recommendedDriverId, 'temperature_hub');
 	assert.equal(kitchen.isInstalled, true);
+	assert.equal(kitchen.missingHubId, false);
 	const leak = hub.recommendations.filter((item) => item.deviceId === '998877665544');
 	assert.equal(leak.length, 1);
 	assert.equal(leak[0].recommendedDriverId, 'water_leak_hub');
 	assert.equal(leak[0].isInstalled, true);
+	assert.equal(leak[0].missingHubId, true);
 
 	app.getDetectedBLEDevices = async () => [{
 		modelName: 'Meter',
@@ -149,6 +155,7 @@ async function run()
 	const cameras = await app.getDriverSupportMatrix('hub');
 	assert.equal(cameras.totalUnsupported, 0);
 	assert.equal(cameras.recommendations.find((item) => item.deviceId === '1').recommendedDriverId, 'camera_plus_hub');
+	assert.equal(cameras.recommendations.find((item) => item.deviceId === '1').missingHubId, false);
 	assert.equal(cameras.recommendations.find((item) => item.deviceId === '2').recommendedDriverId, 'camera_plus_hub');
 	assert.equal(cameras.recommendations.find((item) => item.deviceId === '3').recommendedDriverId, 'solar_camera_hub');
 	assert.equal(cameras.recommendations.find((item) => item.deviceId === '4').recommendedDriverId, 'vision_doorbell_hub');

@@ -164,6 +164,8 @@
 		"driverSupportFetchFailed": "Failed to fetch driver support data",
 		"driverSupportLoading": "Checking driver support...",
 		"driverSupportConnectLogin": "Log in with your SwitchBot account before checking driver support.",
+		"driverSupportMissingHubIdLabel": "Hub ID missing or invalid",
+		"driverSupportMissingHubId": "This device needs a compatible, online SwitchBot Hub to connect to the cloud. Pair it with a hub in the SwitchBot app, then refresh this list. Devices that support Bluetooth may work in BLE mode without a hub.",
 		"confirmSendUnsupported": "Send information about these unsupported devices to the developer?",
 		"none": "None",
 		"noData": "No data",
