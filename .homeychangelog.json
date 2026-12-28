@@ -1638,5 +1638,8 @@
 	},
 	"2.0.114": {
 		"en": "Fixed latched Lock Ultra states being reported as fully locked and distinguished the German latched Flow trigger label."
+	},
+	"2.0.115": {
+		"en": "Added configurable BLE fallback polling from 30 seconds to 15 minutes, retaining 30 seconds as the default, plus a 2.4 GHz Wi-Fi and SwitchBot HUB recommendation in the BLE Settings tab. Added validation and warnings for devices that require a valid, online SwitchBot HUB, including links to pairing guidance in the Driver Support view. Improved API reliability with 15-second timeouts for SwitchBot account and HUB requests and clearer command failure logging. Improved sorting indicators in the BLE statistics and device tables."
 	}
 }
